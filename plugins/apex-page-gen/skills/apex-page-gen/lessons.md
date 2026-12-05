@@ -3,7 +3,7 @@
 Every mistake a generator has made on a real install, what it looked like, and the fix. **G** lessons are checked by
 `pagecheck.py`; **L** lessons are rules to follow by hand (no static check yet: turn one into a G rule when a check
 becomes possible). Mistakes in the PL/SQL *inside* a component (NVL2, EXISTS in a PL/SQL condition, double quotes,
-END labels ...) belong to a PL/SQL linter, not here.
+END labels ...) belong to a PL/SQL linter (e.g. the apex-lint plugin), not here.
 
 Newest lessons are added at the end of their section.
 

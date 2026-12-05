@@ -1,0 +1,64 @@
+# apex-lint
+
+A Claude Code plugin with one skill: a static check for **Oracle PL/SQL and APEX** code that catches the mistakes
+that otherwise show up only when a page runs ("Error processing condition", "Error during rendering of region") or
+when a package fails to compile. It reads plain SQL / PL/SQL scripts and APEX export files (page code, processes,
+conditions by their type and language).
+
+The rules are mistakes met on real projects (E1-E6) plus the bug-catching rules of the common PL/SQL rule sets
+(E7-E10, W2-W5; ideas from the Trivadis coding guidelines, ZPA and SonarQube, no text or code copied). Style rules
+are left out: every rule here is a bug or a near-certain one.
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add kwanganton/apex-skills
+/plugin install apex-lint@apex-skills
+```
+
+Updates: `/plugin marketplace update apex-skills` (or turn on auto-update for the marketplace).
+
+Without the plugin system: copy `skills/apex-lint` (in this folder) to `~/.claude/skills/apex-lint`.
+
+## Use the lint on its own
+
+Python 3.8+, no packages.
+
+```
+python -I plsql_lint.py path/to/scripts               # every .sql under it; install scripts followed into @ files
+python -I plsql_lint.py --no-follow file1.sql file2.sql
+python -I plsql_lint_test.py                          # its tests
+```
+
+Exit code 1 when there is an E finding, so it works as a git pre-commit hook.
+
+| Rule | The mistake | Fails with |
+|---|---|---|
+| E0 | an install script calls a file that does not exist | SP2-0310 |
+| E1 | `NVL2` / `DECODE` in PL/SQL outside a SQL statement | PLS-00201 / PLS-00204 |
+| E2 | `END name;` where the name is not the unit's or a label's | PLS-00113 |
+| E3 | a package-private function called inside SQL in the body | PLS-00231 |
+| E4 | text in double quotes in PL/SQL | PLS-00201 |
+| E5 | a subquery inside a PL/SQL expression | PLS-00405 |
+| E6 | `APEX_MAIL.SEND` with one body text and the other a CLOB | PLS-00307 |
+| E7 | `x = null` / `!=` / `<>` null | never true |
+| E8 | COMMIT / ROLLBACK in a trigger | ORA-04092 |
+| E9 | RAISE_APPLICATION_ERROR outside -20000..-20999 | ORA-21000 |
+| E10 | a column compared with itself (`where id = id`) | every row matches |
+| W1 | `WHEN OTHERS THEN NULL` | hides every error |
+| W2 | TO_DATE / TO_TIMESTAMP without a format mask | NLS-dependent |
+| W3 | INSERT ... VALUES without a column list | breaks when a column is added |
+| W4 | VARCHAR instead of VARCHAR2 | reserved type |
+| W5 | a statement right after RETURN / RAISE | never runs |
+
+Details, wrong / right examples and fixes: `skills/apex-lint/rules.md`.
+
+## Contributing
+
+A false finding, a miss, or a new mistake worth a rule? Open an issue with the code, or a pull request with the rule
+and its test cases (one caught, the look-alikes not).
+
+Companion plugin: [apex-page-gen](../apex-page-gen) (building APEX pages with Python
+generators). MIT licence.

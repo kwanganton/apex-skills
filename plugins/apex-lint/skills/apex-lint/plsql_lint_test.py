@@ -1,0 +1,269 @@
+"""plsql_lint_test.py: the cases plsql_lint.py must get right (run after every change to the lint).
+Usage: python -I plsql_lint_test.py   (exit code 1 when a case fails)"""
+import pathlib
+import sys
+
+sys.argv = ['plsql_lint.py']
+src = (pathlib.Path(__file__).parent / 'plsql_lint.py').read_text(encoding='utf-8')
+exec(src.split("if __name__ == '__main__':")[0])
+
+# (code inside a BEGIN ... END block, E1 expected?)
+CASES = [
+    ('x := nvl2(a, b, c);', True),
+    ('select nvl2(a,b,c) into x from dual;', False),
+    ('cursor c is select case when a = 1 then coalesce(b, nvl2(c, d, e)) end from t;', False),
+    ('for r in (select nvl2(a,b,c) v from t) loop null; end loop;', False),
+    ('for r in (select a from t) loop x := nvl2(r.a, 1, 2); end loop;', True),
+    ('x := case when a then nvl2(b, c, d) end;', True),
+    ('if a is null then select nvl2(b,c,d) into x from dual; end if;', False),
+    ("return '<p>' || nvl2(v.x, 'a', null);", True),
+    ('insert into t (a) values (nvl2(b, 1, 2));', False),
+    ('l := decode(a, 1, 2);', True),
+    ('update t set a = decode(b, 1, 2) where c = 1;', False),
+    ("x := 'a -- not a comment'; y := nvl2(a, 1, 2);", True),
+    ("x := q'[it's nvl2(a,b,c) in a string]';", False),
+    ('for r in (select a from t) loop add(f(nvl2(r.a, 1, 2))); end loop;', True),
+]
+failed = 0
+for code, want in CASES:
+    findings.clear()
+    check_plsql('begin ' + code + ' end;', 'test')
+    got = any(f[2] == 'E1' for f in findings)
+    if got != want:
+        failed += 1
+        print('FAIL', want, code)
+# E3: a private function inside SQL (object file with spec and body)
+E3_CASES = [
+    ('insert into t (a) values (priv(1));', True),
+    ('x := priv(1); insert into t (a) values (x);', False),
+    ('select pub(a) into x from t;', False),
+    ('select other_pkg.priv(a) into x from t;', False),
+    ('for r in (select priv(a) v from t) loop null; end loop;', True),
+    ('for r in (select a from t) loop x := g(1, priv(r.a)); end loop;', False),
+]
+for code, want in E3_CASES:
+    findings.clear()
+    text_ = ('create or replace package p as\n function pub(a number) return number;\nend p;\n/\n'
+             'create or replace package body p as\n function priv(a number) return number is begin return a; end priv;\n'
+             ' function pub(a number) return number is begin return a; end pub;\n procedure t1 is x number; begin\n '
+             + code + '\n end t1;\nend p;\n/\n')
+    lint_object_file('test.sql', text_)
+    got = any(f[2] == 'E3' for f in findings)
+    if got != want:
+        failed += 1
+        print('FAIL E3', want, code)
+CASES += E3_CASES
+# E4: double-quoted text in PL/SQL (and no false E1 from the apostrophe inside it)
+E4_CASES = [
+    ('card(70, \'My Day\', "Today\'s visits", \'fa\');', True),
+    ('x := "two words";', True),
+    ('x := "MY_PKG".f(1);', False),
+    ('select a "Total Hours" into x from t;', False),
+    ("x := 'say \"hi there\"';", False),
+    ('for r in (select a "A b" from t) loop null; end loop;', False),
+]
+for code, want in E4_CASES:
+    findings.clear()
+    check_plsql('begin ' + code + ' end;', 'test')
+    got = any(f[2] == 'E4' for f in findings)
+    if got != want or any(f[2] == 'E1' for f in findings):
+        failed += 1
+        print('FAIL E4', want, code)
+CASES += E4_CASES
+# E5: a subquery in a PL/SQL expression; none in SQL statements or as a SQL-language APEX condition
+E5_CASES = [
+    ("x := (select status from t where id = 1) = 'A';", True),
+    ('if exists (select null from t) then null; end if;', True),
+    ('select count(*) into x from t where a in (select b from u);', False),
+    ('for r in (select a from t) loop null; end loop;', False),
+    ('update t set a = (select max(b) from u);', False),
+]
+for code, want in E5_CASES:
+    findings.clear()
+    check_plsql('begin ' + code + ' end;', 'test')
+    if any(f[2] == 'E5' for f in findings) != want:
+        failed += 1
+        print('FAIL E5', want, code)
+CASES += E5_CASES
+for lang, want in (('PLSQL', True), ('SQL', False)):
+    findings.clear()
+    lint_apex_file(pathlib.Path('page_test.sql'), "wwv_flow_imp_page.create_page_button(\n p_id=>1\n"
+                   ",p_button_condition=>'(select status from t where id = :P1_ID) = ''A'''\n"
+                   f",p_button_condition2=>'{lang}'\n,p_button_condition_type=>'EXPRESSION'\n);\n")
+    if any(f[2] == 'E5' for f in findings) != want:
+        failed += 1
+        print('FAIL E5 condition language', lang)
+    CASES.append(('condition ' + lang, want))
+# an EXISTS condition is a SQL query: a subquery in it is fine (APP, 3 Dec 2026)
+findings.clear()
+lint_apex_file(pathlib.Path('page_test.sql'), "wwv_flow_imp_page.create_page_button(\n p_id=>1\n"
+               ",p_button_condition=>'select 1 from dual where not exists (select 1 from t where id = :P1_ID)'\n"
+               ",p_button_condition_type=>'EXISTS'\n);\n")
+if findings:
+    failed += 1
+    print('FAIL EXISTS condition read as PL/SQL', findings)
+CASES.append(('exists condition', False))
+# an APEX region whose code has '))' before the mistake: the whole join must be read (3 Dec 2026)
+findings.clear()
+lint_apex_file(pathlib.Path('page_test.sql'), "wwv_flow_imp_page.create_page_plug(\n p_id=>1\n"
+               ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n'begin',\n"
+               "'  x := f(g(1));',\n'  y := nvl2(a, 1, 2);',\n'end;'))\n"
+               ",p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'\n);\n")
+if not any(f[2] == 'E1' for f in findings):
+    failed += 1
+    print('FAIL join read past the first ))')
+CASES.append(('apex join', True))
+# E2: a unit named in double quotes, as DBMS_METADATA writes it, ends with its plain name (3 Dec 2026)
+E2_CASES = [
+    ('create or replace editionable function "APP"."F_X" return number is begin return 1; end f_x;\n/\n', False),
+    ('create or replace procedure "P_Y" is begin null; end P_Y;\n/\n', False),
+    ('create or replace function "APP"."F_X" return number is begin return 1; end f_other;\n/\n', True),
+    # indented CREATE with its BEGIN in column 1, as DBMS_METADATA.GET_DDL writes it (4 Dec 2026)
+    ('\n  CREATE OR REPLACE EDITIONABLE PROCEDURE "APP"."P_NOTIFY" (p in number) AS\n'
+     '    v number;\nBEGIN\n    null;\nEND P_NOTIFY;\n/\n', False),
+    ('\n  CREATE OR REPLACE EDITIONABLE PROCEDURE "APP"."P_NOTIFY" (p in number) AS\n'
+     '    v number;\nBEGIN\n    null;\nEND P_OTHER;\n/\n', True),
+]
+for text_, want in E2_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    got = any(f[2] == 'E2' for f in findings)
+    if got != want:
+        failed += 1
+        print('FAIL E2 quoted name', want, text_[:60])
+CASES += E2_CASES
+# E6: APEX_MAIL.SEND bodies of different types (4 Dec 2026, APP P_ALERT_MAIL: PLS-00307)
+E6_CASES = [
+    ("declare l_html clob; l_mail number; begin l_mail := apex_mail.send(p_to => 'a', p_from => 'b', "
+     "p_subj => 's', p_body => 'Found ' || n || ' rows', p_body_html => l_html); end;", True),
+    ("declare l_html clob; begin apex_mail.send(p_to => 'a', p_from => 'b', p_body => 'x', "
+     "p_body_html => l_html, p_subj => 's'); end;", True),
+    ("declare l_text varchar2(100); l_html clob; begin apex_mail.send(p_to => 'a', p_from => 'b', "
+     "p_body => l_text, p_body_html => l_html); end;", True),
+    # same types: no finding
+    ("declare l_html clob; l_text clob; l_mail number; begin l_mail := apex_mail.send(p_to => 'a', "
+     "p_from => 'b', p_body => l_text, p_body_html => l_html); end;", False),
+    ("declare l_mail number; begin l_mail := apex_mail.send(p_to => l_email, p_from => 'b', p_subj => 's', "
+     "p_body => ' ', p_body_html => 'Reset for <b>' || apex_escape.html(u) || '</b>'); end;", False),
+    # to_clob(...) text is a CLOB (APP P_MAIL_NEW's fix, 20 Nov 2026)
+    ("declare l_body clob; l_id number; begin l_id := apex_mail.send(p_to => 'a', p_from => 'b', "
+     "p_body => to_clob('New ' || x || '. Open ' || l_link), p_body_html => l_body); end;", False),
+    # text || a CLOB variable is a CLOB (APP MAIL_API, compiles)
+    ("declare l_html clob; l_text clob; l_m number; begin l_m := apex_mail.send(p_to => 'a', p_from => 'b', "
+     "p_body => l_text, p_body_html => '<div>' || l_html || '</div>'); end;", False),
+    # '' is NULL and matches either version (APP P_NOTIFY, VALID live)
+    ("declare v_message clob; v_send number; begin v_send := apex_mail.send(p_to => 'a', p_from => 'b', "
+     "p_body => '', p_body_html => v_icon || v_message || '<br>'); end;", False),
+    # an unknown type (a function call) is left alone
+    ("declare l_html clob; begin apex_mail.send(p_to => 'a', p_from => 'b', p_body_html => l_html, "
+     "p_body => f(l_html)); end;", False),
+    # the nearest declaration counts: an earlier unit's l_text varchar2 does not make this CLOB text
+    ("create or replace package body p is function a return t is l_text varchar2(100); begin return null; end a; "
+     "procedure b is l_html clob; l_text clob; l_m number; begin l_m := apex_mail.send(p_to => 'a', p_from => 'b', "
+     "p_body => l_text, p_body_html => l_html); end b; end p;", False),
+]
+for code, want in E6_CASES:
+    findings.clear()
+    check_plsql(code, 'test')
+    if any(f[2] == 'E6' for f in findings) != want:
+        failed += 1
+        print('FAIL E6', want, code[:80])
+CASES += E6_CASES
+# E7-E10, W2-W5 (5 Dec 2026): (rule, code inside BEGIN ... END, expected?). Each rule: the mistake is caught, the
+# correct look-alikes are not.
+NEW_CASES = [
+    # E7 comparison with NULL
+    ('E7', 'if x = null then y := 1; end if;', True),
+    ('E7', 'if x != null then y := 1; end if;', True),
+    ('E7', 'if x <> null then y := 1; end if;', True),
+    ('E7', 'select count(*) into n from t where a = null;', True),
+    ('E7', 'update t set a = null, b = null where c = 1;', False),
+    ('E7', "update t set a = case c when 'S' then 'X' else 'Y' end, d = null where id = 1;", False),
+    ('E7', 'update t set a = (select max(x) from u where u.y = 1), b = null where id = 1;', False),
+    ('E7', "update t set a = 1 where b = case when c = null then 1 end;", True),
+    ('E7', 'update t set a = null where b = null;', True),
+    ('E7', 'x := null; f(p_a => null);', False),
+    ('E7', 'if x is null or y is not null then null; end if;', False),
+    ('E7', "x := 'a = null';", False),
+    ('E7', 'merge into t using s on (t.id = s.id) when matched then update set t.a = null;', False),
+    # E9 RAISE_APPLICATION_ERROR number
+    ('E9', "raise_application_error(-20001, 'x');", False),
+    ('E9', "raise_application_error(-20999, 'x');", False),
+    ('E9', "raise_application_error(-21000, 'x');", True),
+    ('E9', "raise_application_error(20001, 'x');", True),
+    ('E9', "raise_application_error(c_err, 'x');", False),
+    # E10 a column compared with itself in SQL
+    ('E10', 'delete from t where id = id;', True),
+    ('E10', 'select a into x from t where t.id = t.id;', True),
+    ('E10', 'delete from t where id = p_id;', False),
+    ('E10', 'delete from t where t.id = s.id;', False),
+    ('E10', 'if a = a then null; end if;', False),
+    ('E10', 'update t set x = :new.x where id = :new.id;', False),
+    ('E10', 'update t set a = a where id = :P1_ID;', False),
+    ('E10', 'update t set a = 1 where id = id;', True),
+    # W2 TO_DATE without a format mask
+    ('W2', "x := to_date('2026-12-05');", True),
+    ('W2', "x := to_date('2026-12-05', 'YYYY-MM-DD');", False),
+    ('W2', "x := to_date(f(a, b));", True),
+    ('W2', "x := to_timestamp(s, 'YYYY-MM-DD HH24:MI');", False),
+    # W3 INSERT without a column list
+    ('W3', 'insert into t values (1, 2);', True),
+    ('W3', 'insert into t (a, b) values (1, 2);', False),
+    ('W3', 'insert into t values l_rec;', False),
+    ('W3', 'insert into t (a) select a from u;', False),
+    # W4 VARCHAR
+    ('W4', 'declare x varchar(10); begin null; end;', True),
+    ('W4', 'declare x varchar2(10); begin null; end;', False),
+    # W5 code after RETURN / RAISE
+    ('W5', 'return 1; x := 2;', True),
+    ('W5', 'raise; x := 2;', True),
+    ('W5', 'if a then return 1; end if; x := 2;', False),
+    ('W5', 'if a then return 1; else return 2; end if;', False),
+    ('W5', "raise_application_error(-20001, 'x'); x := 2;", False),
+    ('W5', 'if a then raise e_bad; elsif b then null; end if;', False),
+]
+for rule, code, want in NEW_CASES:
+    findings.clear()
+    check_plsql('begin ' + code + ' end;', 'test')
+    if any(f[2] == rule for f in findings) != want:
+        failed += 1
+        print('FAIL', rule, want, code, [f[2] for f in findings])
+CASES += NEW_CASES
+# W5 must not read a function's declared return type as a RETURN statement
+for text_, want in (('create or replace package p as\n function f return number;\n procedure g;\nend p;\n/\n', False),
+                    ('create or replace function f return number is\nbegin\n return 1;\nend f;\n/\n', False)):
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W5' for f in findings) != want:
+        failed += 1
+        print('FAIL W5 declaration', findings)
+    CASES.append(('W5 decl', want))
+# a multi-line value with '' in its literals that the value regex cannot match must not hang the lint (5 Dec 2026:
+# with an optional comma between literals the regex tried every split; APP / APP page 26 never finished)
+import time  # noqa: E402
+findings.clear()
+t0 = time.time()
+lits = ',\n'.join("'x := ''a''; y := ''b'';'" for _ in range(40))
+lint_apex_file(pathlib.Path('page_test.sql'), "wwv_flow_imp_page.create_page_plug(\n p_id=>1\n"
+               ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n" + lits + "\n-- not closed\n"
+               ",p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'\n);\n")
+if time.time() - t0 > 2:
+    failed += 1
+    print(f'FAIL value regex too slow: {time.time() - t0:.1f}s')
+CASES.append(('value regex speed', False))
+# E8 COMMIT in a trigger (not an autonomous one); COMMIT in a procedure is fine
+E8_CASES = [
+    ('create or replace trigger t_biu before insert on t for each row\nbegin\n :new.a := 1;\n commit;\nend;\n/\n', True),
+    ('create or replace trigger t_log after insert on t for each row\ndeclare\n pragma autonomous_transaction;\n'
+     'begin\n insert into log (a) values (1);\n commit;\nend;\n/\n', False),
+    ('create or replace procedure p is\nbegin\n update t set a = 1;\n commit;\nend p;\n/\n', False),
+]
+for text_, want in E8_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'E8' for f in findings) != want:
+        failed += 1
+        print('FAIL E8', want, text_[:50], findings)
+CASES += E8_CASES
+print(f'{len(CASES) - failed} of {len(CASES)} cases right')
+sys.exit(1 if failed else 0)

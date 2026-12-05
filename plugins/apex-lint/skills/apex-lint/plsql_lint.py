@@ -1,0 +1,446 @@
+"""
+plsql_lint.py: a static check of PL/SQL before handing scripts over (2 Dec 2026, after SQL-only NVL2 in PL/SQL reached
+an install twice; the read-only login cannot compile, and APEX page code only compiles when the page runs).
+
+What it checks (from the db skill's code-review checklist and the mistakes actually made):
+  E1  SQL-only functions (NVL2, DECODE) in PL/SQL outside a SQL statement (PLS-00201 / PLS-00204 at compile or run time)
+  E2  END <name>; where <name> is not a procedure, function, package, trigger or label declared in the same unit
+  E3  a package-private function (in the body, not in the spec of the same file) called inside a SQL statement of the
+      body (PLS-00231; added 3 Dec 2026: the rule "a package-private function cannot be called inside SQL")
+  E4  double-quoted text with a space or apostrophe in PL/SQL outside a SQL statement: "..." is a name in Oracle,
+      not text (PLS-00201 when the unit compiles; added 3 Dec 2026 after card(70, 'My Day', "Today's visits ...") broke
+      APP's Home page; text is '...' with '' for an apostrophe, or q'[...]')
+  E5  a subquery inside a PL/SQL expression, e.g. a condition "(select status from t where id = :P1_ID) = 'X'" or
+      "exists (select ...)" outside a SQL statement (PLS-00405; added 3 Dec 2026 after APP pages 51 / 54 / 71
+      failed with "Error processing condition"): select into a variable, or make the condition a SQL expression
+  E6  APEX_MAIL.SEND with one body as text and the other as a CLOB, e.g. p_body => 'text' with p_body_html => l_html
+      (a CLOB variable): SEND has a VARCHAR2 and a CLOB version and the mix matches both (PLS-00307 "too many
+      declarations of 'SEND'"; added 4 Dec 2026 after APP P_ALERT_MAIL failed to compile): give both the same
+      type, e.g. put the text in a CLOB variable too
+  W1  WHEN OTHERS THEN NULL (never swallow every error silently)
+  From the common rule sets (Trivadis guidelines / db* CODECOP, ZPA, SonarQube; ideas only, 5 Dec 2026):
+  E7  comparison with NULL ("x = null", "!=", "<>"): never true; IS [NOT] NULL
+  E8  COMMIT / ROLLBACK in a (non-autonomous) trigger: ORA-04092 when it fires
+  E9  RAISE_APPLICATION_ERROR with a number outside -20000 .. -20999: ORA-21000
+  E10 a column compared with itself in SQL ("where id = id"): always true, a variable named like the column
+  W2  TO_DATE / TO_TIMESTAMP without a format mask (depends on NLS settings)
+  W3  INSERT ... VALUES (...) without a column list
+  W4  VARCHAR instead of VARCHAR2
+  W5  a statement right after RETURN / RAISE in the same block (never runs)
+Where:
+  *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
+  APEX page / component files: process code (p_process_sql_clob), PL/SQL dynamic content (p_plug_source of
+  NATIVE_DYNAMIC_CONTENT regions), authorization scheme code and every PL/SQL expression condition
+  (p_button_condition, p_display_when, p_read_only_when, p_plug_display_when_condition, p_validation,
+  p_branch_condition, p_display_when_condition).
+Usage:  python -I plsql_lint.py <file or folder> [...]   (exit code 1 when an E-rule fails)
+Output: file, line (or component) and rule for every finding; "clean" when there is none.
+"""
+import pathlib
+import re
+import sys
+
+SQL_ONLY = re.compile(r'\b(NVL2|DECODE)\s*\(', re.I)
+KEYWORDS_END = {'if', 'loop', 'case', 'begin', 'end'}
+findings = []
+
+
+def unq(s):
+    return s.replace("''", "'")
+
+
+SQL_STARTS = {'select', 'insert', 'update', 'delete', 'merge', 'with', 'cursor', 'open', 'values'}
+
+
+def in_sql_statement(code, pos):
+    """True when position pos (in code whose strings and comments are blanked) lies inside a SQL statement.
+    Walks back over the statement boundaries since the last ';' (BEGIN, LOOP, THEN, ELSE, IS, AS, DECLARE, EXCEPTION,
+    and the ';' itself): pos is in SQL when one of them opens a statement whose first word is a SQL keyword (SELECT,
+    INSERT, UPDATE, DELETE, MERGE, WITH, CURSOR, OPEN ... FOR), or a FOR ... IN ( whose bracket is still open at pos.
+    So "select case when a then nvl2(...) end" is SQL, "for r in (select ...) loop x := nvl2(...)" and
+    "x := case when a then nvl2(...) end" are PL/SQL."""
+    start = code.rfind(';', 0, pos) + 1
+    # every place a statement can begin between the last ';' and pos, nearest first
+    candidates = [start] + [start + m.end() for m in
+                            re.finditer(r'\b(begin|loop|then|else|is|as|declare|exception)\b', code[start:pos], re.I)]
+    for b in sorted(set(candidates), reverse=True):
+        seg = code[b:pos]
+        first = re.match(r'\s*(\w+)', seg)
+        if not first:
+            continue
+        word = first.group(1).lower()
+        if word in SQL_STARTS:
+            return True
+        m = re.match(r'\s*for\s+\w+\s+in\s*\(', seg, re.I)
+        if m:
+            # in SQL only while the cursor's own bracket is still open at pos (its depth never returns to 0);
+            # "for r in (select ...) loop f(... g(" has the cursor closed although more brackets are open
+            depth = 0
+            for ch in seg[m.end() - 1:]:
+                depth += (ch == '(') - (ch == ')')
+                if depth == 0:
+                    break
+            if depth > 0:
+                return True
+    return False
+
+
+def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
+    """Run the rules on one piece of PL/SQL. where: file / component label; line_of: position -> line number;
+    private_fns: names of functions private to this package body (E3), lower case."""
+    # strings and comments in one pass, in reading order (a '--' inside a string is not a comment, a quote inside a
+    # comment is not a string): q'[...]' style literals, ordinary '...' literals, -- and /* */ comments are blanked
+    # "..." (a quoted name) is read too, first, so an apostrophe inside it does not start a string
+    token = re.compile(r"[qQ]'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|(?P<d>[^\s\[{(<]).*?(?P=d))'"
+                       r"|\"[^\"\n]*\"|'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/", re.S)
+    quoted = []                                             # (position, text) of every "..." name, for E4
+
+    def blank(m):
+        s = m.group(0)
+        if s.startswith('"'):
+            # a quoted name stays a name (same length, no spaces or quotes inside, so the other rules read on)
+            quoted.append((m.start(), s))
+            return '"' + 'x' * (len(s) - 2) + '"'
+        keep = "''" if s.startswith(("'", 'q', 'Q')) else ''
+        body = re.sub(r'[^\n]', ' ', s)                      # keep line breaks so line numbers stay right
+        return (keep[:1] + body[1:-1] + keep[1:]) if keep else body
+    clean = token.sub(blank, code)
+    # E1
+    for m in SQL_ONLY.finditer(clean):
+        if not in_sql_statement(clean, m.start()):
+            findings.append((where, line_of(m.start()), 'E1', f'{m.group(1).upper()} in PL/SQL outside a SQL statement'))
+    # E2
+    declared = {n.lower() for n in re.findall(r'\b(?:procedure|function|package\s+body|package|trigger)\s+(?:"?\w+"?\.)?"?(\w+)', clean, re.I)}
+    declared |= {n.lower() for n in re.findall(r'<<\s*(\w+)\s*>>', clean)}
+    # a name in double quotes, as DBMS_METADATA / SQL Developer write it ("APP"."F_KPIS"): blanked in clean, so
+    # read from the original code (3 Dec 2026)
+    declared |= {n.lower() for n in re.findall(r'\b(?:procedure|function|package\s+body|package|trigger)\s+'
+                                                r'(?:"?\w+"?\.)?"(\w+)"', code, re.I)}
+    for m in re.finditer(r'\bend\s+(\w+)\s*;', clean, re.I):
+        name = m.group(1).lower()
+        if name not in KEYWORDS_END and name not in declared:
+            findings.append((where, line_of(m.start()), 'E2', f'END {m.group(1)}; matches no declared name'))
+    # E3: a private function called (not declared) inside a SQL statement; "pkg.f(" and "x.f(" are not this function
+    for name in private_fns:
+        for m in re.finditer(r'(?<![\w.$#])' + re.escape(name) + r'\s*\(', clean, re.I):
+            before = clean[max(0, m.start() - 40):m.start()]
+            if re.search(r'\bfunction\s+$', before, re.I):
+                continue                                    # the declaration itself
+            if in_sql_statement(clean, m.start()):
+                findings.append((where, line_of(m.start()), 'E3',
+                                 f'private function {name.upper()} called inside SQL (PLS-00231): '
+                                 'put its value in a variable first, or declare it in the spec'))
+    # E4: "..." with a space or an apostrophe outside SQL is text written with the wrong quotes (in SQL it can be
+    # a column alias such as "Total Hours", so SQL is left alone)
+    for pos, s in quoted:
+        if re.search(r"[\s']", s[1:-1]) and not in_sql_statement(clean, pos):
+            findings.append((where, line_of(pos), 'E4',
+                             f'{s[:40]} is a quoted name, not text: use single quotes (\'\' for an apostrophe)'))
+    # E5: a subquery where PL/SQL expects an expression (only SQL statements may hold one)
+    for m in re.finditer(r'\(\s*select\b', clean, re.I):
+        # read just inside the bracket, where a FOR loop's cursor counts as SQL
+        if not in_sql_statement(clean, m.start() + 1):
+            findings.append((where, line_of(m.start()), 'E5',
+                             'subquery inside a PL/SQL expression (PLS-00405): select into a variable first, or '
+                             'make the condition a SQL expression'))
+    # E6: APEX_MAIL.SEND with one body text and the other a CLOB variable (PLS-00307)
+    for m in re.finditer(r'\bapex_mail\s*\.\s*send\s*\(', clean, re.I):
+        # the call's arguments, up to its own closing bracket
+        depth, i = 1, m.end()
+        while i < len(clean) and depth:
+            depth += (clean[i] == '(') - (clean[i] == ')')
+            i += 1
+        args = clean[m.end():i - 1]
+        kinds = {}
+        for name in ('p_body', 'p_body_html'):
+            a = re.search(r'\b' + name + r'\s*=>\s*', args, re.I)
+            if not a:
+                continue
+            # the value: up to the next ',' outside brackets
+            depth, j = 0, a.end()
+            while j < len(args) and not (args[j] == ',' and depth == 0):
+                depth += (args[j] == '(') - (args[j] == ')')
+                j += 1
+            value = args[a.end():j].strip()
+            top = re.sub(r'\([^()]*\)', '', value)
+            while top != re.sub(r'\([^()]*\)', '', top):       # what is outside every bracket
+                top = re.sub(r'\([^()]*\)', '', top)
+            def var_kind(var):
+                # a variable's type from its nearest declaration before the call (other units may reuse the name)
+                decls = list(re.finditer(r'\b' + re.escape(var) + r'\s+(clob|n?varchar2|varchar|char)\b',
+                                         clean[:m.start()], re.I))
+                if decls:
+                    return 'clob' if decls[-1].group(1).lower() == 'clob' else 'text'
+                return None
+            if re.match(r'to_clob\s*\(', value, re.I) and re.fullmatch(r'to_clob\s*', top, re.I):
+                kinds[name] = 'clob'                        # to_clob(...): the usual fix
+            elif '||' in top:
+                # a concatenation is a CLOB when one part is a CLOB variable (or to_clob), else text
+                parts = [p.strip() for p in value.split('||')]
+                if any(re.match(r'to_clob\s*\(', p, re.I) or (re.fullmatch(r'\w+', p) and var_kind(p) == 'clob')
+                       for p in parts):
+                    kinds[name] = 'clob'
+                elif not any(re.search(r'\w\s*\(', p) for p in parts):
+                    kinds[name] = 'text'                    # literals and text variables only
+            elif value.startswith("'") and value != "''":
+                kinds[name] = 'text'                        # a literal: VARCHAR2 ('' is NULL and matches either)
+            elif re.fullmatch(r'\w+', value):
+                kind = var_kind(value)
+                if kind:
+                    kinds[name] = kind
+        if len(set(kinds.values())) == 2:
+            findings.append((where, line_of(m.start()), 'E6',
+                             'APEX_MAIL.SEND with one body as text and the other a CLOB (PLS-00307): '
+                             'give p_body and p_body_html the same type, e.g. both CLOB variables'))
+    # W1
+    for m in re.finditer(r'when\s+others\s+then\s+null\s*;', clean, re.I):
+        findings.append((where, line_of(m.start()), 'W1', 'WHEN OTHERS THEN NULL'))
+    check_common_bugs(clean, where, line_of)
+
+
+def statement_start(clean, pos):
+    """Where the statement holding pos begins: after the last ';' or BEGIN / THEN / ELSE / LOOP / IS / AS / DECLARE /
+    EXCEPTION before it. Used to tell an UPDATE's SET list and a declaration from an expression."""
+    start = clean.rfind(';', 0, pos) + 1
+    for m in re.finditer(r'\b(begin|loop|then|else|is|as|declare|exception)\b', clean[start:pos], re.I):
+        start_kw = start + m.end()
+        if not in_sql_statement(clean, start_kw):
+            start = start_kw
+    return start
+
+
+def in_set_list(clean, pos):
+    """True when pos is in the SET list of an UPDATE (or a MERGE's UPDATE SET): the last SET / WHERE / ON of the
+    statement before pos is SET. Read at the statement's own level: brackets (subqueries) and CASE ... END blocks are
+    taken out first, so "set a = case when x then 1 end, b = null" and "set a = (select .. where ..), b = null" are
+    still in the SET list. (5 Dec 2026: a CASE's WHEN made E7 misread an object script.) Called by E7 and E10."""
+    seg = clean[statement_start(clean, pos):pos]
+    # innermost brackets first, until none is left
+    prev = None
+    while prev != seg:
+        prev, seg = seg, re.sub(r'\([^()]*\)', ' ', seg)
+    # then CASE ... END pairs, innermost first (a CASE with no CASE inside it)
+    prev = None
+    while prev != seg:
+        prev, seg = seg, re.sub(r'\bcase\b(?:(?!\bcase\b).)*?\bend\b', ' ', seg, flags=re.I | re.S)
+    kws = list(re.finditer(r'\b(set|where|on)\b', seg, re.I))
+    return bool(kws) and kws[-1].group(1).lower() == 'set'
+
+
+def call_args(clean, open_pos):
+    """The text inside the brackets that open at open_pos (the '(' itself), up to its own closing bracket."""
+    depth, i = 1, open_pos + 1
+    while i < len(clean) and depth:
+        depth += (clean[i] == '(') - (clean[i] == ')')
+        i += 1
+    return clean[open_pos + 1:i - 1]
+
+
+def top_level_commas(args):
+    """How many ',' the argument text has outside inner brackets (0 = one argument)."""
+    depth, n = 0, 0
+    for ch in args:
+        depth += (ch == '(') - (ch == ')')
+        n += (ch == ',' and depth == 0)
+    return n
+
+
+def check_common_bugs(clean, where, line_of):
+    """Rules E7-E10, W2-W5 (5 Dec 2026). The ideas come from the common PL/SQL rule sets (Trivadis coding guidelines / db* CODECOP,
+    ZPA, SonarQube), keeping only the ones that catch real bugs and that a pattern can check without false findings;
+    no rule text or code is copied. Input: the code with strings and comments blanked (clean). Output: findings."""
+    # E7: "x = null" / "x != null" / "x <> null" is never true (null compares as unknown): IS [NOT] NULL.
+    #     Not ":= null" (assignment), "=> null" (named argument), "default null", or "col = null" in an UPDATE's SET list.
+    for m in re.finditer(r'(?<![:<>!=^~])(=|<>|!=|\^=|~=)\s*null\b', clean, re.I):
+        # in an UPDATE / MERGE, a SET list (SET seen and no WHERE after it yet) assigns, it does not compare
+        if m.group(1) == '=' and in_set_list(clean, m.start()):
+            continue
+        findings.append((where, line_of(m.start()), 'E7',
+                         f'comparison "{m.group(0)}" is never true: use IS NULL / IS NOT NULL'))
+    # E8: COMMIT / ROLLBACK in a trigger (ORA-04092 when it fires), unless the trigger is an autonomous transaction
+    if re.match(r'\s*create\s+(or\s+replace\s+)?(editionable\s+)?trigger\b', clean, re.I) \
+            and not re.search(r'pragma\s+autonomous_transaction', clean, re.I):
+        for m in re.finditer(r'\b(commit|rollback)\b\s*(work\s*)?;', clean, re.I):
+            findings.append((where, line_of(m.start()), 'E8',
+                             f'{m.group(1).upper()} in a trigger (ORA-04092 when it fires): let the caller end the '
+                             'transaction'))
+    # E9: RAISE_APPLICATION_ERROR takes only -20000 .. -20999 (ORA-21000 when it runs)
+    for m in re.finditer(r'\braise_application_error\s*\(\s*(-?)\s*(\d+)\s*[,)]', clean, re.I):
+        n = int(m.group(2)) * (-1 if m.group(1) else 1)
+        if not -20999 <= n <= -20000:
+            findings.append((where, line_of(m.start()), 'E9',
+                             f'RAISE_APPLICATION_ERROR({n}, ...): the number must be -20000 .. -20999 (ORA-21000)'))
+    # E10: a column compared with itself in SQL ("where id = id"): always true for every non-null row, so the
+    #      statement reads or changes every row. Usually a PL/SQL variable named like the column.
+    for m in re.finditer(r'(?<![\w.$#:"])([a-z_][\w$#]*(?:\.[a-z_][\w$#]*)?)\s*=\s*([a-z_][\w$#]*(?:\.[a-z_][\w$#]*)?)'
+                         r'(?![\w.$#(])', clean, re.I):
+        if m.group(1).lower() == m.group(2).lower() and in_sql_statement(clean, m.start()):
+            # "set a = a" in an UPDATE's SET list assigns (e.g. touching a row so its trigger runs)
+            # : only comparisons count
+            if in_set_list(clean, m.start()):
+                continue
+            findings.append((where, line_of(m.start()), 'E10',
+                             f'"{m.group(0)}" compares a column with itself (always true): a variable named like '
+                             'the column? Prefix variables (l_, p_) or qualify them (proc_name.param)'))
+    # W2: TO_DATE / TO_TIMESTAMP with no format mask: depends on the session's NLS settings
+    for m in re.finditer(r'\b(to_date|to_timestamp|to_timestamp_tz)\s*\(', clean, re.I):
+        if top_level_commas(call_args(clean, m.end() - 1)) == 0:
+            findings.append((where, line_of(m.start()), 'W2',
+                             f'{m.group(1).upper()} without a format mask: give one (e.g. \'YYYY-MM-DD\')'))
+    # W3: INSERT ... VALUES (...) without a column list: breaks (or fills the wrong columns) when the table changes
+    for m in re.finditer(r'\binsert\s+into\s+[\w$#".]+(\s+\w+)?\s+values\s*\(', clean, re.I):
+        findings.append((where, line_of(m.start()), 'W3', 'INSERT without a column list: name the columns'))
+    # W4: VARCHAR is reserved for a future meaning; use VARCHAR2
+    for m in re.finditer(r'\bvarchar\s*\(', clean, re.I):
+        findings.append((where, line_of(m.start()), 'W4', 'VARCHAR: use VARCHAR2'))
+    # W5: a statement right after RETURN / RAISE in the same block never runs
+    for m in re.finditer(r'\b(return|raise)\b([^;]*);\s*(<<\s*\w+\s*>>\s*)?(\w+)', clean, re.I):
+        nxt = m.group(4).lower()
+        if nxt in ('end', 'exception', 'when', 'else', 'elsif', 'pragma'):
+            continue
+        # "function f return number;" / "return number is": a declaration, not a statement
+        seg = clean[clean.rfind(';', 0, m.start()) + 1:m.start()]
+        if re.search(r'\bfunction\b', seg, re.I) or (m.group(1).lower() == 'raise' and
+                                                    re.search(r'\bexception\b', m.group(2), re.I)):
+            continue
+        findings.append((where, line_of(m.start()), 'W5',
+                         f'code after {m.group(1).upper()} in the same block never runs ({nxt.upper()} ...)'))
+
+
+def lint_object_file(path, text):
+    """PL/SQL units of an object script: CREATE ... units and anonymous blocks, each up to its '/' line."""
+    def line_at(p):
+        return text.count('\n', 0, p) + 1
+    covered = 0
+    # E3 needs each package's public functions: the specs in this file (a body whose spec is elsewhere is not checked)
+    public = {}
+    for m in re.finditer(r'(?is)^[ \t]*create\s+or\s+replace\s+(?:editionable\s+)?package\s+(?!body\b)(?:"?\w+"?\.)?"?(\w+)"?'
+                         r'(.*?)^\s*/\s*$', text, re.M):
+        public[m.group(1).lower()] = {n.lower() for n in re.findall(r'\bfunction\s+(\w+)', m.group(2), re.I)}
+    # top-level units only: CREATE ... or an anonymous block starting in column 1 (inner BEGINs are indented).
+    # CREATE may be indented: DBMS_METADATA.GET_DDL writes "  CREATE OR REPLACE EDITIONABLE ...", which was read from
+    # the unit's column-1 BEGIN instead, so "END P_NOTIFY;" was a false E2 (4 Dec 2026)
+    for m in re.finditer(r'(?im)^(?:[ \t]*create\s+or\s+replace\s+(?:editionable\s+)?(?:package\s+body|procedure|function|trigger)\b'
+                         r'|declare\b|begin\b)', text):
+        if m.start() < covered:
+            continue                                        # inside a unit already read (e.g. a trigger's BEGIN)
+        end = re.search(r'(?m)^\s*/\s*$', text[m.start():])
+        unit = text[m.start(): m.start() + (end.start() if end else len(text) - m.start())]
+        base = m.start()
+        covered = base + len(unit)
+        private = ()
+        body = re.match(r'(?is)create\s+or\s+replace\s+(?:editionable\s+)?package\s+body\s+(?:"?\w+"?\.)?"?(\w+)', unit)
+        if body and body.group(1).lower() in public:
+            private = {n.lower() for n in re.findall(r'\bfunction\s+(\w+)', unit, re.I)} - public[body.group(1).lower()]
+        check_plsql(unit, str(path), lambda p, base=base: line_at(base + p), private)
+
+
+# a component's text value: one literal, or wwv_flow_string.join(wwv_flow_t_varchar2('...', '...')). The join is read
+# literal by literal up to its own closing brackets: the old '.*?\)\)' stopped at the first '))' inside the code
+# (e.g. get_url(p_page => p_page))), so the rest of a region or process was never checked (fixed 3 Dec 2026).
+# The literals must be separated by commas: with an optional comma, "'a''b'" could also be read as two literals, and on
+# a value that does not match the regex tried every split (exponential: APP / APP page 26 hung the lint, 5 Dec 2026).
+LIT = r"'(?:[^']|'')*'"
+VALUE = (r"(wwv_flow_string\.join\(wwv_flow_t_varchar2\((?:\s*" + LIT + r"(?:\s*,\s*" + LIT + r")*)?\s*\)\)|"
+         + LIT + ")")
+
+
+def lint_apex_file(path, text):
+    """PL/SQL pieces of an APEX export file."""
+    def join_lits(s):
+        return '\n'.join(unq(x) for x in re.findall(r"'((?:[^']|'')*)'", s))
+    for call in re.finditer(r'wwv_flow_imp[_a-z]*\.(create_\w+)\((.*?)\n\);', text, re.S):
+        kind, body = call.group(1), call.group(2)
+        label = f'{path.name} {kind}'
+        name = re.search(r",p_(?:name|process_name|plug_name|button_name|validation_name|branch_name)=>'([^']*)'", body)
+        if name:
+            label += f' "{unq(name.group(1))}"'
+        pieces = []
+        m = re.search(r',p_process_sql_clob=>' + VALUE, body, re.S)
+        if m:
+            pieces.append(join_lits(m.group(1)))
+        if "p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'" in body:
+            m = re.search(r',p_plug_source=>' + VALUE, body, re.S)
+            if m:
+                pieces.append(join_lits(m.group(1)))
+        if kind == 'create_security_scheme':
+            m = re.search(r',p_attribute_01=>' + VALUE, body, re.S)
+            if m:
+                pieces.append(join_lits(m.group(1)))
+        # the language of each expression: p_<cond>2 (p_plug_display_when_cond2 for a region); 'SQL' = SQL expression
+        # each condition by its type (p_<cond>_type) and, for EXPRESSION, its language (p_<cond>2):
+        #   EXISTS / NOT_EXISTS: a SQL query; SQL_EXPRESSION, or EXPRESSION in SQL: a SQL expression (a WHERE clause);
+        #   EXPRESSION in PL/SQL, PLSQL_EXPRESSION: a PL/SQL expression; FUNCTION_BODY / PLSQL_FUNCTION_BODY: a
+        #   PL/SQL function body; any other type (item is null, request = ...) holds no code and is not read.
+        #   (3 Dec 2026: before, every condition was read as PL/SQL, so APP's EXISTS queries looked like E5.)
+        type_of = {'button_condition': 'button_condition_type', 'display_when': 'display_when_type',
+                   'read_only_when': 'read_only_when_type', 'plug_display_when_condition': 'plug_display_condition_type',
+                   'validation': 'validation_type', 'branch_condition': 'branch_condition_type',
+                   'display_when_condition': 'display_condition_type'}
+        lang_of = {'plug_display_when_condition': 'plug_display_when_cond2', 'display_when_condition': 'display_when_cond2'}
+        for cond, type_param in type_of.items():
+            m = re.search(rf",p_{cond}=>'((?:[^']|'')*)'", body)
+            if not m:
+                continue
+            code = unq(m.group(1))
+            ctype = re.search(rf",p_{type_param}=>'(\w+)'", body)
+            ctype = ctype.group(1).upper() if ctype else 'EXPRESSION'
+            lang = re.search(rf",p_{lang_of.get(cond, cond + '2')}=>'(\w+)'", body)
+            lang = lang.group(1).upper() if lang else 'PLSQL'
+            if ctype in ('EXISTS', 'NOT_EXISTS'):
+                pieces.append(code + ';')                                   # a query
+            elif ctype == 'SQL_EXPRESSION' or (ctype == 'EXPRESSION' and lang == 'SQL'):
+                pieces.append('select 1 into x from dual where ' + code + ';')
+            elif ctype in ('EXPRESSION', 'PLSQL_EXPRESSION'):
+                pieces.append('x := ' + code + ';')                          # wrapped so the rules see PL/SQL
+            elif ctype in ('FUNCTION_BODY', 'PLSQL_FUNCTION_BODY'):
+                pieces.append('declare function f return boolean is begin ' + code + ' end f; begin null; end;')
+        for piece in pieces:
+            check_plsql(piece, label)
+
+
+def lint(path):
+    text = path.read_text(encoding='utf-8', errors='replace')
+    if 'wwv_flow_imp' in text:
+        lint_apex_file(path, text)
+    else:
+        lint_object_file(path, text)
+
+
+def with_called_scripts(paths):
+    """The files plus every script they call with @ (install scripts), followed recursively, each once."""
+    seen, order, todo = set(), [], list(paths)
+    while todo:
+        p = todo.pop(0)
+        key = str(p.resolve()).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        if not p.is_file():
+            findings.append((str(p), None, 'E0', 'file not found (called by an install script?)'))
+            continue
+        order.append(p)
+        for ref in re.findall(r'(?m)^@@?\s*(\S+\.sql)\s*$', p.read_text(encoding='utf-8', errors='replace')):
+            todo.append(pathlib.Path(ref))
+    return order
+
+
+if __name__ == '__main__':
+    args = [a for a in sys.argv[1:] if a != '--no-follow']
+    targets = []
+    for a in args:
+        p = pathlib.Path(a)
+        targets += sorted(p.rglob('*.sql')) if p.is_dir() else [p]
+    if not targets:
+        sys.exit('no files given: nothing was checked')
+    # --no-follow (the git hook): only the files given, not the scripts they call
+    if '--no-follow' not in sys.argv:
+        targets = with_called_scripts(targets)
+    for t in targets:
+        lint(t)
+    for where, line, rule, msg in findings:
+        print(f'{rule}  {where}' + (f':{line}' if line else '') + f'  {msg}')
+    errors = [f for f in findings if f[2].startswith('E')]
+    print(f'{len(targets)} file(s) checked: '
+          + ('clean' if not findings else f'{len(errors)} error(s), {len(findings) - len(errors)} warning(s)'))
+    sys.exit(1 if errors else 0)

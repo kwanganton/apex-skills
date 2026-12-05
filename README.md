@@ -1,55 +1,34 @@
-# apex-page-gen
+# apex-skills
 
-A Claude Code plugin with one skill: building **Oracle APEX** pages with Python generators instead of clicking them
-together in App Builder. A generator writes each page as an APEX 24.2 import file (the same `wwv_flow_imp_page` calls
-an export contains), so pages are reproducible, reviewable in git, and every version can be reinstalled.
+Claude Code plugins for **Oracle APEX and PL/SQL** work, grown from real projects: every rule and lesson here is a
+mistake that once broke an install or a page.
 
-The skill gives Claude:
+| Plugin | What it gives Claude |
+|---|---|
+| [apex-lint](plugins/apex-lint) | A static check for PL/SQL and APEX export files (`plsql_lint.py`, rules E0-E10, W1-W5): catches the mistakes that otherwise show up only when a page runs or a package compiles. |
+| [apex-page-gen](plugins/apex-page-gen) | The method for building APEX pages with Python generators that write APEX 24.2 import files, `pagecheck.py` (import-structure rules G1-G6) and a catalogue of real generator mistakes with their fixes. |
 
-- **The method**: which kind of generator to use (new app, existing generator, or a live App Builder app), the
-  layout of an import file, a minimal helper core, the APEX views to read ids and aliases from, and the run / check /
-  install steps.
-- **`lessons.md`**: every generator mistake met on real installs (import failures, pages that would not open), each
-  with the error you see, the cause and the fix.
-- **`pagecheck.py`**: a static check for the import-structure mistakes (rules G1-G6), with tests.
+They work well together: a generator writes the page, `pagecheck.py` checks the import structure, `plsql_lint.py`
+checks the code inside it.
 
 ## Install
 
 In Claude Code:
 
 ```
-/plugin marketplace add kwanganton/apex-page-gen
-/plugin install apex-page-gen@apex-page-gen
+/plugin marketplace add kwanganton/apex-skills
+/plugin install apex-lint@apex-skills
+/plugin install apex-page-gen@apex-skills
 ```
 
-Updates arrive with `/plugin marketplace update apex-page-gen` (or automatically, if auto-update is on for the
-marketplace).
+Install one or both. Updates: `/plugin marketplace update apex-skills` (or turn on auto-update for the marketplace).
 
-Without the plugin system: copy `plugins/apex-page-gen/skills/apex-page-gen` to `~/.claude/skills/apex-page-gen`.
-
-## Use pagecheck on its own
-
-Needs Python 3.8+, no packages.
-
-```
-python -I pagecheck.py path/to/App100/pages          # newest version of each page, plus other import files
-python -I pagecheck.py page_00010_20261205_0900.sql  # one file
-python -I pagecheck.py --all-versions path/to/pages  # every version
-python -I pagecheck_test.py                          # its tests
-```
-
-| Rule | The mistake | Fails with |
-|---|---|---|
-| G1 | `p_x='...'` (no `>`) | PLS-00201 at import |
-| G2 | the same parameter twice in a call | PLS-00703 at import |
-| G3 | `p_page_template` in create_page (it is `p_step_template`) | PLS-00306 at import |
-| G4 | a region between an interactive report region and its worksheet | page will not open, ORA-01403 |
-| G5 | two pages with one alias | ORA-00001 at import |
-| G6 | create_page without remove_page | ORA-00001 when the page exists |
+Without the plugin system: copy `plugins/<plugin>/skills/<plugin>` to `~/.claude/skills/<plugin>`. The Python
+scripts need Python 3.8+ and no packages, and work on their own too (see each plugin's README).
 
 ## Contributing
 
-Met a new way for a generated page to fail? Open an issue with the error, the call that caused it and the fix, or a
-pull request adding the lesson (and, if it can be checked statically, a rule and test cases).
+A false finding, a miss, or a new mistake worth a rule or lesson? Open an issue with the code and the error, or a pull
+request with the rule and its test cases (one caught, the look-alikes not).
 
-Tested with APEX 24.2. MIT licence.
+MIT licence.

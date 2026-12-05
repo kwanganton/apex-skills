@@ -1,0 +1,237 @@
+# apex-lint rules
+
+Each rule: the mistake, why Oracle refuses it, a bad and a good example, how to fix it (hand-written code and in a
+Python page generator), and where it came from. Newest rules last. Template for a new rule at the end.
+
+Words used here:
+- **SQL statement**: SELECT, INSERT, UPDATE, DELETE, MERGE, a cursor's query, or a FOR loop's `(select ...)`.
+- **PL/SQL expression**: any value computed in PL/SQL code outside a SQL statement: the right side of `:=`, an IF or
+  CASE condition, a function argument, and an APEX condition of type "Expression" in PL/SQL.
+- **Generator**: the Python script that writes a project's APEX page files (`App<id>/pages/_generator/gen_app_*.py`).
+
+---
+
+## E1: NVL2 or DECODE in PL/SQL outside a SQL statement
+
+**Why it fails.** NVL2 and DECODE exist only in SQL. In PL/SQL code Oracle answers PLS-00201 (NVL2 "must be
+declared") or PLS-00204 (DECODE "may be used inside a SQL statement only"). In a package that is a compile error; in
+APEX page code it is an error when the page runs.
+
+```sql
+-- wrong
+l_text := nvl2(r.phone, 'Phone: ' || r.phone, null);
+l_kind := decode(p_type, 'A', 'Annual', 'Other');
+-- right
+l_text := case when r.phone is not null then 'Phone: ' || r.phone end;
+l_kind := case p_type when 'A' then 'Annual' else 'Other' end;
+-- fine: inside SQL they are allowed
+select nvl2(phone, 'Y', 'N') into l_has from pc_customer where id = p_id;
+```
+
+**Fix.** CASE, or a small public helper function (e.g. `my_pkg.nn`).
+
+## E2: END label does not match
+
+**Why it fails.** `END name;` must name the unit (procedure, function, package, trigger) or a `<<label>>` it closes:
+PLS-00113.
+
+```sql
+procedure save_visit is begin ... end save_plan;   -- wrong
+procedure save_visit is begin ... end save_visit;  -- right
+```
+
+**Fix.** Rename the END, or drop the name (`end;`).
+**Not flagged.** Names in double quotes (`"APP"."F_X"` ... `end f_x;`, 3 Dec 2026) and an indented
+`  CREATE OR REPLACE EDITIONABLE ...` as `DBMS_METADATA.GET_DDL` writes it (4 Dec 2026: the lint read such a unit
+from its column-1 `BEGIN`, so `END P_NOTIFY;` on a live procedure was a false E2).
+
+## E3: a package-private function called inside SQL
+
+**Why it fails.** A function declared only in the package body (not in the spec) cannot be called from a SQL
+statement, even one inside the same package: PLS-00231.
+
+```sql
+-- in the body only:  function svc(p_code varchar2) return number;
+insert into pc_service_plan (service_type_id) values (svc('GPC'));   -- wrong
+l_svc := svc('GPC');                                                    -- right: the value first
+insert into pc_service_plan (service_type_id) values (l_svc);
+```
+
+**Fix.** Put the value in a variable before the statement, or declare the function in the spec (only if it should
+be public).
+**Limit.** The lint knows the spec only when it is in the same file as the body.
+
+## E4: text in double quotes in PL/SQL
+
+**Why it fails.** In Oracle, double quotes make a **name** (a quoted identifier), never text. `"Today's visits"` is
+read as a column or variable called `Today's visits`: PLS-00201. In APEX region code the whole region then fails
+("Error during rendering of region").
+
+```sql
+card(70, 'My Day', "Today's visits on your phone", 'fa-mobile');     -- wrong
+card(70, 'My Day', 'Today''s visits on your phone', 'fa-mobile');    -- right ('' is one apostrophe)
+card(70, 'My Day', q'[Today's visits on your phone]', 'fa-mobile');  -- right (q-quote)
+```
+
+**Generator trap.** In a Python string that holds PL/SQL, do not switch to double quotes to dodge an apostrophe;
+write `'Today''s ...'` in the PL/SQL.
+**Not flagged.** Quoted names without spaces (`"MY_PKG".f`) and quoted column aliases inside SQL
+(`select a "Total Hours"`).
+
+## E5: a subquery inside a PL/SQL expression
+
+**Why it fails.** PL/SQL allows a query only as a SQL statement, never inside an expression: PLS-00405. An APEX
+condition of type "Expression" in PL/SQL is such an expression, so the page fails with "Error processing condition"
+when it opens.
+
+```sql
+-- wrong: button condition, Expression, language PL/SQL
+:P71_ID is not null and (select status from pc_visit where id = :P71_ID) in ('SCHEDULED', 'MISSED')
+-- right: the same text as a SQL expression (Expression, language SQL), or a function that does the select
+-- wrong in code
+if not (... and exists (select null from pc_visit_material where visit_id = :P71_ID)) then
+-- right in code
+select count(*) into l_n from dual where ... and exists (select null from pc_visit_material where visit_id = :P71_ID);
+if l_n = 0 then
+```
+
+**Fix.** APEX condition: set its language to SQL (every function it calls must be public and must not change data),
+or call a function that selects. Code: select into a variable first.
+**Generator.** A generator can pick the language itself: `expr_lang(expr)` returns `'SQL'` when the expression
+holds `(select`, and every condition helper (`cond_plsql`, `region_when`, `plug_cond`, `report_cond`,
+`read_only_unless`, validations, item `display_when`) uses it. Give every generator that helper.
+**Not flagged.** Subqueries inside SQL statements, FOR loop cursors, and conditions of type EXISTS / NOT_EXISTS /
+SQL expression (all SQL).
+
+## E6: APEX_MAIL.SEND with one body as text and the other a CLOB
+
+**Why it fails.** `APEX_MAIL.SEND` has a version with VARCHAR2 bodies and one with CLOB bodies. Text in one body and
+a CLOB in the other matches both, so the unit does not compile: PLS-00307 "too many declarations of 'SEND' match
+this call".
+
+```sql
+-- wrong: p_body is text, l_html is a CLOB
+l_mail := apex_mail.send(p_to => l_to, p_from => l_from, p_subj => l_subj,
+                         p_body => 'Found ' || l_n || ' rows', p_body_html => l_html);
+-- right: both CLOBs
+l_text := 'Found ' || l_n || ' rows';                 -- l_text clob
+l_mail := apex_mail.send(p_to => l_to, p_from => l_from, p_subj => l_subj,
+                         p_body => l_text, p_body_html => l_html);
+-- also right: p_body => to_clob('Found ' || l_n || ' rows')
+```
+
+**Fix.** Give both bodies the same type: a CLOB variable, or `to_clob(...)` around the text.
+**Not flagged.** Both bodies text, or both CLOB; `to_clob(...)`; a concatenation with a CLOB variable in it (that is
+a CLOB); `''` (NULL, matches either); a body whose type the lint cannot tell (a function call).
+
+## E0: an install script calls a missing file
+
+**Why it fails.** SQL Developer stops (or skips) at `@<path>` when the file is not there: SP2-0310.
+**Fix.** Correct the path; give full absolute paths (SQL Developer does not resolve relative `@` paths).
+
+## W1: WHEN OTHERS THEN NULL
+
+**Why it matters.** It swallows every error, so a failure is never seen or logged (the db skill's code-quality
+checklist).
+**Fix.** Log and re-raise, or catch only the errors you expect (`when no_data_found then ...`). Where swallowing is
+deliberate (e.g. a mail failure must never stop a sign-in), log it instead of `null`.
+
+## Rules from the common PL/SQL rule sets (5 Dec 2026)
+
+The
+ideas come from the well-known rule sets: the Trivadis PL/SQL & SQL Coding Guidelines (checked by db* CODECOP in VS
+Code), ZPA and SonarQube's PL/SQL rules. Only rules that catch real bugs and that a pattern can check without false
+findings were taken; most of those sets are naming and layout style, which this lint leaves out. No rule text or code
+was copied. E7-E10 do not always stop a compile, but they are never what was meant, so they count as errors.
+
+## E7: comparison with NULL
+
+**Why it fails.** NULL is unknown, so `x = null`, `x != null` and `x <> null` are never true: the IF never runs, the
+WHERE finds no rows. No error is raised.
+
+```sql
+-- wrong
+if l_phone = null then ...
+select count(*) into n from t where closed_on = null;
+-- right
+if l_phone is null then ...
+select count(*) into n from t where closed_on is null;
+-- fine: assignments
+l_x := null;  f(p_a => null);  update t set a = null where id = p_id;
+```
+
+**Fix.** `IS NULL` / `IS NOT NULL`.
+**Not flagged.** `:=`, `=>`, `DEFAULT NULL`, and `col = null` in an UPDATE's (or MERGE's) SET list.
+
+## E8: COMMIT or ROLLBACK in a trigger
+
+**Why it fails.** A trigger runs inside the statement that fired it; ending the transaction there raises ORA-04092
+when the trigger fires.
+
+**Fix.** Leave COMMIT to the caller. A trigger that must save something regardless (a log) uses
+`pragma autonomous_transaction` (then COMMIT is required there).
+**Not flagged.** Autonomous triggers; COMMIT in procedures.
+
+## E9: RAISE_APPLICATION_ERROR number out of range
+
+**Why it fails.** Only -20000 .. -20999 are allowed; any other number raises ORA-21000 instead of your message.
+
+**Fix.** A number in the range, ideally a named constant per error in the package spec.
+**Not flagged.** A constant or variable (the lint cannot see its value).
+
+## E10: a column compared with itself
+
+**Why it fails.** `where id = id` is true for every row with an id, so a DELETE or UPDATE hits the whole table. It
+happens when a PL/SQL variable or parameter has the column's name: inside SQL the column wins.
+
+```sql
+-- wrong (parameter named like the column)
+procedure del(id number) is begin delete from t where id = id; end;
+-- right
+procedure del(p_id number) is begin delete from t where id = p_id; end;
+```
+
+**Fix.** Prefix variables (`l_`, `p_`), or qualify them with the unit's name (`del.id`).
+**Not flagged.** Two different names or aliases (`t.id = s.id`), binds (`:new.id`), comparisons outside SQL, and
+`set a = a` in an UPDATE (an assignment, e.g. touching a row so its trigger runs).
+
+## W2: TO_DATE / TO_TIMESTAMP without a format mask
+
+**Why it matters.** Without a mask the text is read with the session's NLS date format, so the same code works on one
+server or browser session and fails (ORA-01861 / ORA-01843) or reads the wrong date on another.
+**Fix.** Always give the mask: `to_date(:P1_DATE, 'DD-MON-YYYY')`.
+
+## W3: INSERT without a column list
+
+**Why it matters.** `insert into t values (...)` depends on the table's column order and count: adding a column
+breaks it (ORA-00947) or, worse, fills the wrong columns.
+**Fix.** Name the columns. **Not flagged.** `insert into t values l_rec` (a whole record).
+
+## W4: VARCHAR instead of VARCHAR2
+
+**Why it matters.** Oracle reserves VARCHAR for a possible future meaning (NULL and '' handled differently).
+**Fix.** VARCHAR2.
+
+## W5: code after RETURN or RAISE
+
+**Why it matters.** A statement right after RETURN / RAISE in the same block never runs: usually a misplaced line or
+a missing END IF.
+**Fix.** Move or remove the line. **Not flagged.** The next branch (`ELSE`, `ELSIF`, `WHEN`, `EXCEPTION`, `END`),
+`RAISE_APPLICATION_ERROR`, and a function's declared `RETURN type`.
+
+---
+
+## Template for a new rule
+
+```
+## E<n>: <the mistake in a few words>
+
+**Why it fails.** <what Oracle does, with the error code, and where it shows: compile, page open, button press>
+
+<wrong / right examples>
+
+**Fix.** <hand-written code>
+**Generator.** <how the generator avoids it, if it can>
+**Not flagged.** <look-alikes that are correct>
+**Origin.** <date: project, page or object, and what was seen>
+```

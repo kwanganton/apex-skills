@@ -1,0 +1,96 @@
+---
+name: apex-lint
+description: A static check for Oracle SQL / PL/SQL and APEX code (plsql_lint.py) and the catalogue of mistakes it catches (E1 NVL2/DECODE in PL/SQL, E2 END label, E3 private function in SQL, E4 text in double quotes, E5 subquery in a PL/SQL expression, E6 APEX_MAIL.SEND text and CLOB bodies, E7 comparison with NULL, E8 COMMIT in a trigger, E9 RAISE_APPLICATION_ERROR number, E10 a column compared with itself, W1 WHEN OTHERS THEN NULL, W2 TO_DATE without a mask, W3 INSERT without columns, W4 VARCHAR, W5 code after RETURN). Use before handing over or committing any .sql / PL/SQL script, APEX page or component file, or generator output; when an APEX page fails with "Error processing condition" or "Error during rendering of region", or code fails with PLS- / ORA- compile errors; and whenever a new kind of SQL / PL/SQL mistake turns up, to add it as a rule.
+---
+
+# apex-lint: catch the PL/SQL mistakes before they reach a page
+
+APEX page code (region PL/SQL, processes, conditions, validations) only compiles when the page runs, and a database
+login used for review often cannot compile at all. So a mistake in page code is first seen by the user, as "Error
+processing condition" or "Error during rendering of region". This skill is the gate in between: a static check,
+`plsql_lint.py`, plus the list of every mistake it knows (`rules.md`).
+
+Files in this skill's folder (the base directory shown when the skill loads):
+
+| File | What it is |
+|---|---|
+| `SKILL.md` | how to use the lint and how to grow it |
+| `rules.md` | every rule: the mistake, why Oracle refuses it, wrong and right examples, the fix |
+| `plsql_lint.py` | the check (Python 3.8+, no packages) |
+| `plsql_lint_test.py` | its test cases: `python -I plsql_lint_test.py` |
+
+## 1. Run it on everything you generate
+
+```
+python -I <this skill's folder>/plsql_lint.py <files or folders>
+```
+
+- Run it on the files you wrote or generated: object scripts, packages, triggers, views, install scripts, APEX page
+  and component export files. A folder is read recursively. Install scripts are followed into the files they
+  `@`-call (add `--no-follow` to stop that).
+- Output: one line per finding, `RULE  file:line  message` (for APEX files the component instead of the line, e.g.
+  `page_00071 create_page_button "COMPLETE"`), then `N file(s) checked: clean` or the counts. Exit 1 on an E finding.
+- **Fix every E finding before handing over or committing.** W findings are reported; fix them in code you write.
+- A good place for it is a git pre-commit hook on staged `.sql` files:
+  ```sh
+  files=$(git diff --cached --name-only --diff-filter=ACM -- '*.sql')
+  [ -z "$files" ] || echo "$files" | tr '\n' '\0' | xargs -0 python -I path/to/plsql_lint.py --no-follow
+  ```
+- To check what is installed in an app, lint the newest version of each page file (older versions may hold mistakes
+  fixed later).
+- Fix generated code in its **generator**, then regenerate; never hand-edit generated output.
+
+## 2. What it reads
+
+- **Object scripts** (`*.sql` without `wwv_flow_imp`): every `CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION /
+  TRIGGER` and anonymous block, each up to its `/` line. E3 needs the package spec in the same file.
+- **APEX export / import files** (`wwv_flow_imp...` calls): process code, PL/SQL dynamic-content region code,
+  authorization schemes, and every condition, read by its **type**: `EXISTS` / `NOT_EXISTS` as a SQL query,
+  `SQL_EXPRESSION` (or `EXPRESSION` with language SQL) as a SQL expression, `EXPRESSION` in PL/SQL /
+  `PLSQL_EXPRESSION` as a PL/SQL expression, `FUNCTION_BODY` as a function body. Multi-line values
+  (`wwv_flow_string.join(wwv_flow_t_varchar2(...))`) are read to their end.
+
+## 3. What it cannot tell you
+
+- A clean lint is not proof the code runs: it checks known mistakes only, not names, privileges, data or logic. After
+  an install, open the changed pages and check the APEX activity log:
+  `select view_date, page_id, error_message from apex_workspace_activity_log where application_id = :app and
+  error_message is not null order by view_date desc`.
+- Strings and comments are blanked before checking, so code built inside a string (dynamic SQL) is not checked.
+- It is regex-based, not a parser. When it is wrong (a false finding or a miss), that is a lint bug: fix the lint and
+  add the case to the tests (section 4).
+
+## 4. When a new kind of mistake turns up: add a rule
+
+1. **Find the cause** and fix the code (in the generator, if generated).
+2. **Add the rule** to `plsql_lint.py`: the next free number (E for mistakes that fail at compile or run time, or are
+   never what was meant; W for bad practice), the check inside `check_plsql` (or the reader, for a file-format
+   problem), its line in the docstring.
+3. **Add test cases** to `plsql_lint_test.py`: at least one that must be caught and the look-alikes that must not.
+   Run `python -I plsql_lint_test.py` until every case is right.
+4. **Check for false findings** on all your projects' code. A finding there is either a real bug or a lint bug (fix
+   the lint, add the case).
+5. **Add the rule to `rules.md`** (template at its end).
+
+## 5. Rules at a glance (details, examples and fixes in `rules.md`)
+
+| Rule | The mistake | Fails with |
+|---|---|---|
+| E0 | an install script calls a file that does not exist | SP2-0310 |
+| E1 | `NVL2` / `DECODE` in PL/SQL outside a SQL statement | PLS-00201 / PLS-00204 |
+| E2 | `END name;` where the name is not the unit's or a label's | PLS-00113 |
+| E3 | a package-private function called inside a SQL statement of the body | PLS-00231 |
+| E4 | text in double quotes in PL/SQL (`"Today's visits"`) | PLS-00201 (a name, not text) |
+| E5 | a subquery inside a PL/SQL expression (an APEX condition `(select ...) = 'X'`) | PLS-00405 |
+| E6 | `APEX_MAIL.SEND` with one body as text and the other a CLOB | PLS-00307 |
+| E7 | `x = null` / `!=` / `<>` null | never true, no error |
+| E8 | COMMIT / ROLLBACK in a trigger | ORA-04092 when it fires |
+| E9 | RAISE_APPLICATION_ERROR outside -20000..-20999 | ORA-21000 |
+| E10 | a column compared with itself (`where id = id`) | every row matches |
+| W1 | `WHEN OTHERS THEN NULL` | hides every error |
+| W2 | TO_DATE / TO_TIMESTAMP without a format mask | ORA-01861 on another session |
+| W3 | INSERT ... VALUES without a column list | breaks when a column is added |
+| W4 | VARCHAR instead of VARCHAR2 | reserved type |
+| W5 | a statement right after RETURN / RAISE | never runs |
+
+Found a mistake the lint should catch? Open an issue or pull request on the repository this skill came from.
