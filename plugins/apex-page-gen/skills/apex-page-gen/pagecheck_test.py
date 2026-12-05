@@ -1,0 +1,72 @@
+"""
+pagecheck_test.py: the test cases of pagecheck.py (apex-page-gen skill, 5 Dec 2026).
+
+What:  builds small APEX import files in a temporary folder, runs pagecheck's check on each and compares the rules it
+       reports with the rules expected (each G rule is caught, and its look-alikes are not).
+Who:   run by hand after every change to pagecheck.py: python -I pagecheck_test.py
+Output: one line per case (ok / WRONG), then "all N cases right" (exit 0) or the count of wrong cases (exit 1).
+"""
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pagecheck  # noqa: E402
+
+HEAD = "begin\nwwv_flow_imp_page.remove_page (p_flow_id=>wwv_flow.g_flow_id, p_page_id=>5);\nend;\n/\nbegin\n"
+
+
+def page(alias='NEWS', template_param='p_step_template'):
+    """A create_page call (alias and the template parameter's name can be varied)."""
+    return (f"wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'What''s New'\n,p_alias=>'{alias}'\n"
+            f",{template_param}=>123\n);\n")
+
+
+def plug(name, extra=''):
+    """A create_page_plug call with optional extra parameter lines."""
+    return f"wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(1)\n,p_plug_name=>'{name}'\n{extra});\n"
+
+
+WS = "wwv_flow_imp_page.create_worksheet(\n p_id=>wwv_flow_imp.id(2)\n,p_max_row_count=>'1000000'\n);\n"
+IR = ",p_plug_source_type=>'NATIVE_IR'\n"
+
+CASES = [
+    # (name, file text, rules expected)
+    ('clean page', HEAD + page() + plug('A') + 'end;\n/\n', set()),
+    ('G1 = without >', HEAD + page() + plug('A', ",p_plug_source='x'\n") + 'end;\n/\n', {'G1'}),
+    ('G1 not inside a literal', HEAD + page() + plug('A', ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
+                                                    "'l_x := 1;',\n'p_fake=1'))\n") + 'end;\n/\n', set()),
+    ('G2 duplicate condition', HEAD + page() + plug('A', ",p_plug_display_condition_type=>'EXPRESSION'\n"
+                                                    ",p_plug_display_condition_type=>'ITEM_IS_NULL'\n") + 'end;\n/\n',
+     {'G2'}),
+    ('G3 p_page_template', HEAD + page(template_param='p_page_template') + 'end;\n/\n', {'G3'}),
+    ('G4 IR then worksheet is fine', HEAD + page() + plug('Report', IR) + WS + 'end;\n/\n', set()),
+    ('G4 region between', HEAD + page() + plug('Report', IR) + plug('New') + WS + 'end;\n/\n', {'G4'}),
+    ('G6 no remove_page', 'begin\n' + page() + 'end;\n/\n', {'G6'}),
+]
+
+
+def main():
+    wrong = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, text, expected in CASES:
+            got = {f[0] for f in pagecheck.check_file(Path(tmp) / 'x.sql', text)[0]}
+            ok = got == expected
+            wrong += not ok
+            print(('ok     ' if ok else 'WRONG  ') + f'{name}: expected {sorted(expected)}, got {sorted(got)}')
+        # G5: two pages, one alias (run through main, as it is checked across files)
+        folder = Path(tmp) / 'pages'
+        folder.mkdir()
+        (folder / 'page_00005_20261205_0900.sql').write_text(HEAD + page('CUSTOMER') + 'end;\n/\n')
+        (folder / 'page_00006_20261205_0900.sql').write_text(HEAD + page('CUSTOMER') + 'end;\n/\n')
+        rc = pagecheck.main([str(folder)])
+        ok = rc == 1
+        wrong += not ok
+        print(('ok     ' if ok else 'WRONG  ') + 'G5 same alias on two pages')
+    total = len(CASES) + 1
+    print(f'all {total} cases right' if not wrong else f'{wrong} of {total} cases WRONG')
+    return 1 if wrong else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

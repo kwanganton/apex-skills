@@ -1,0 +1,93 @@
+# Page generator lessons
+
+Every mistake a generator has made on a real install, what it looked like, and the fix. **G** lessons are checked by
+`pagecheck.py`; **L** lessons are rules to follow by hand (no static check yet: turn one into a G rule when a check
+becomes possible). Mistakes in the PL/SQL *inside* a component (NVL2, EXISTS in a PL/SQL condition, double quotes,
+END labels ...) belong to a PL/SQL linter, not here.
+
+Newest lessons are added at the end of their section.
+
+## Checked by pagecheck.py
+
+### G1 `=` instead of `=>`
+- **Cause:** a hand-typed parameter line in a generator (not built through `call()`).
+- **Fix:** build every component through the generator's `call()` helper, which always writes `=>`. Never write a
+  parameter line as text.
+
+### G2 the same parameter twice in one call
+- **Cause:** `a.update(...)` or `extra=` adding a parameter the helper already set under the same name, or two
+  condition helpers on one region.
+- **Fix:** one condition per component (combine them into one PL/SQL expression); helpers take `extra` as a dict so
+  a key can only appear once; check the call with pagecheck.
+
+### G3 `p_page_template` in create_page
+- **Fix:** the 24.2 import API calls it `p_step_template`. When unsure of a parameter's name, copy it from an APEX
+  export of a page of the same kind (App Builder > Export, or `App<id>/export`), not from memory.
+
+### G4 a region between an interactive report and its worksheet
+- **Fix:** an interactive report is one block: `create_page_plug` (NATIVE_IR), `create_worksheet`, its
+  `create_worksheet_column`s, `create_worksheet_rpt`. Add new regions before or after the whole block (the
+  `ir()` helper writes it as one string).
+
+### G5 two pages with one alias
+- **Fix:** aliases are unique in the app. Derive them from the page name and check them with pagecheck across the
+  app's `pages` folder; in an existing app also check `apex_application_pages.page_alias` (read-only login).
+
+### G6 create_page without remove_page
+- **Fix:** every page file removes the page first (`wwv_flow_imp_page.remove_page`), so it installs over an existing
+  version and a revert file works the same way.
+
+## Rules to follow by hand
+
+### L1 ids in an existing app are plain live numbers (no offset)
+- **Fix:** with `p_default_id_offset=>0`, `wwv_flow_imp.id(n)` is `n`. To refer to an existing component, read its id
+  from the APEX views (`apex_application_page_regions.region_id`, `apex_application_authorization.authorization_scheme_id`,
+  ...) with the read-only login and write it as a plain number. New ids must be free: use the app's id block
+  (`7 <app> <page> nnnnnn`) and check it against the views. A script that replaces a shared component checks first
+  that the id belongs to the expected app, and stops if not.
+
+### L2 shared components need REPLACE mode or a remove first
+- **Fix:** a component script that may run on an app that already has the component sets
+  `wwv_flow_imp.g_mode := 'REPLACE'` after `import_begin`, or removes the component first. Lists, list entries,
+  application items, authorization schemes, static files.
+
+### L3 a page name with an apostrophe
+- **Fix:** never patch page files with text edits or regexes; regenerate them, and quote every value through `q()`
+  (doubles the `'`).
+
+### L4 the whole application cannot be partly replaced
+- **Fix:** application settings (create_flow, the PWA, the theme, the global page) change only with a full install:
+  the shell file, then every page, in one script (`scripts/install_app_<id>.sql`). Small shared-component changes in
+  an installed app go in an update script (static files, list entries) instead.
+
+### L5 a theme style is set inside an APEX session
+- **Fix:** the script sets the workspace, creates a session for the app (`apex_session.create_session`), sets the
+  style, and deletes the session.
+
+### L6 a SQL query that starts with a comment is read as PL/SQL
+- **Fix:** a region / LOV / report query starts with `select` (or `with`). Put its comment in the component's
+  comments, or after the first line.
+
+### L7 page files are timestamped, never overwritten, and logged
+- **Rule:** `pages/page_NNNNN_YYYYMMDD_HHMM.sql`, local time; an existing file stops the run;
+  `page_NNNNN_versions.md` newest first with Install and Revert lines; the generator itself is a new dated copy per
+  change (`_generator/gen_..._<TS>.py`), its docstring says what the change was and why.
+
+### L8 persistent authentication on the sign-in page
+- **Rule:** the Login process calls `apex_authentication.login(p_username, p_password,
+  p_set_persistent_auth => true)`, not `wwv_flow_custom_auth_std.login`. Check the home link is the page the old call
+  went to.
+
+### L9 dialogs refresh what opened them
+- **Practice:** a list page that opens a dialog refreshes its reports on
+  `apexafterclosedialog` (by static id, `refresh_after_dialog()`), and the dialog closes only on its own requests
+  (`close_dialog(requests='CREATE,SAVE,DELETE')`), so a failed save keeps the dialog open with its message.
+
+## Template for a new lesson
+
+```
+### Gn / Ln <short name>
+- **Seen:** <schema> app <id> page <n>, <date>: <what the user / the log saw, the error code>; <rolled back or not>.
+- **Cause:** <what in the generator produced it>.
+- **Fix:** <the rule, and the helper / generator change that makes it impossible to repeat>.
+```

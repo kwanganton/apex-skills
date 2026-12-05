@@ -1,0 +1,17 @@
+{
+  "name": "apex-page-gen",
+  "version": "1.0.0",
+  "description": "Build Oracle APEX pages with Python generators that write APEX 24.2 import files; pagecheck.py (import-structure check) and a catalogue of real generator mistakes with their fixes.",
+  "author": {
+    "name": "kwanganton"
+  },
+  "homepage": "https://github.com/kwanganton/apex-page-gen",
+  "repository": "https://github.com/kwanganton/apex-page-gen",
+  "license": "MIT",
+  "keywords": [
+    "oracle",
+    "apex",
+    "plsql",
+    "generator"
+  ]
+}
