@@ -47,6 +47,7 @@ Exit code 1 when there is an E finding, so it works as a git pre-commit hook.
 | E8 | COMMIT / ROLLBACK in a trigger | ORA-04092 |
 | E9 | RAISE_APPLICATION_ERROR outside -20000..-20999 | ORA-21000 |
 | E10 | a column compared with itself (`where id = id`) | every row matches |
+| E11 | doubled single quotes in an XMLTABLE PATH (`path '*[local-name()=''a'']'`) | ORA-00907 |
 | W1 | `WHEN OTHERS THEN NULL` | hides every error |
 | W2 | TO_DATE / TO_TIMESTAMP without a format mask | NLS-dependent |
 | W3 | INSERT ... VALUES without a column list | breaks when a column is added |

@@ -201,6 +201,13 @@ NEW_CASES = [
     ('E10', 'update t set x = :new.x where id = :new.id;', False),
     ('E10', 'update t set a = a where id = :P1_ID;', False),
     ('E10', 'update t set a = 1 where id = id;', True),
+    # E11 doubled single quotes in an XMLTABLE PATH (6 Dec 2026, APP feeds)
+    ('E11', "select a into x from xmltable('/r' passing l_x columns a varchar2(9) path '*[local-name()=''a''][1]');", True),
+    ('E11', "for r in (select a from xmltable('/r' passing l_x columns a varchar2(9) PATH 'b[@k=''v'']')) loop null; end loop;", True),
+    ('E11', 'select a into x from xmltable(\'/r\' passing l_x columns a varchar2(9) path \'*[local-name()="a"][1]\');', False),
+    ('E11', "select a into x from xmltable('/r' passing l_x columns a varchar2(9) path 'a');", False),
+    ('E11', "x := 'it''s a path ''x''';", False),
+    ('E11', "-- path '*[local-name()=''a'']'\nnull;", False),
     # W2 TO_DATE without a format mask
     ('W2', "x := to_date('2026-12-05');", True),
     ('W2', "x := to_date('2026-12-05', 'YYYY-MM-DD');", False),

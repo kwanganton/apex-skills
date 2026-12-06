@@ -1,6 +1,6 @@
 ---
 name: apex-lint
-description: A static check for Oracle SQL / PL/SQL and APEX code (plsql_lint.py) and the catalogue of mistakes it catches (E1 NVL2/DECODE in PL/SQL, E2 END label, E3 private function in SQL, E4 text in double quotes, E5 subquery in a PL/SQL expression, E6 APEX_MAIL.SEND text and CLOB bodies, E7 comparison with NULL, E8 COMMIT in a trigger, E9 RAISE_APPLICATION_ERROR number, E10 a column compared with itself, W1 WHEN OTHERS THEN NULL, W2 TO_DATE without a mask, W3 INSERT without columns, W4 VARCHAR, W5 code after RETURN). Use before handing over or committing any .sql / PL/SQL script, APEX page or component file, or generator output; when an APEX page fails with "Error processing condition" or "Error during rendering of region", or code fails with PLS- / ORA- compile errors; and whenever a new kind of SQL / PL/SQL mistake turns up, to add it as a rule.
+description: A static check for Oracle SQL / PL/SQL and APEX code (plsql_lint.py) and the catalogue of mistakes it catches (E1 NVL2/DECODE in PL/SQL, E2 END label, E3 private function in SQL, E4 text in double quotes, E5 subquery in a PL/SQL expression, E6 APEX_MAIL.SEND text and CLOB bodies, E7 comparison with NULL, E8 COMMIT in a trigger, E9 RAISE_APPLICATION_ERROR number, E10 a column compared with itself, E11 quotes in an XMLTABLE PATH, W1 WHEN OTHERS THEN NULL, W2 TO_DATE without a mask, W3 INSERT without columns, W4 VARCHAR, W5 code after RETURN). Use before handing over or committing any .sql / PL/SQL script, APEX page or component file, or generator output; when an APEX page fails with "Error processing condition" or "Error during rendering of region", or code fails with PLS- / ORA- compile errors; and whenever a new kind of SQL / PL/SQL mistake turns up, to add it as a rule.
 ---
 
 # apex-lint: catch the PL/SQL mistakes before they reach a page
@@ -87,6 +87,7 @@ python -I <this skill's folder>/plsql_lint.py <files or folders>
 | E8 | COMMIT / ROLLBACK in a trigger | ORA-04092 when it fires |
 | E9 | RAISE_APPLICATION_ERROR outside -20000..-20999 | ORA-21000 |
 | E10 | a column compared with itself (`where id = id`) | every row matches |
+| E11 | doubled single quotes in an XMLTABLE PATH (`path '*[local-name()=''a'']'`) | ORA-00907 |
 | W1 | `WHEN OTHERS THEN NULL` | hides every error |
 | W2 | TO_DATE / TO_TIMESTAMP without a format mask | ORA-01861 on another session |
 | W3 | INSERT ... VALUES without a column list | breaks when a column is added |

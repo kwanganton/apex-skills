@@ -23,6 +23,9 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E8  COMMIT / ROLLBACK in a (non-autonomous) trigger: ORA-04092 when it fires
   E9  RAISE_APPLICATION_ERROR with a number outside -20000 .. -20999: ORA-21000
   E10 a column compared with itself in SQL ("where id = id"): always true, a variable named like the column
+  E11 doubled single quotes inside an XMLTABLE / XMLQUERY PATH string (path '*[local-name()=''a'']'):
+      Oracle refuses them (ORA-00907 "missing right parenthesis"); use double quotes in the XPath instead
+      (added 6 Dec 2026 after APP BSH_FEED_API would have failed on every feed)
   W2  TO_DATE / TO_TIMESTAMP without a format mask (depends on NLS settings)
   W3  INSERT ... VALUES (...) without a column list
   W4  VARCHAR instead of VARCHAR2
@@ -105,6 +108,14 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
         body = re.sub(r'[^\n]', ' ', s)                      # keep line breaks so line numbers stay right
         return (keep[:1] + body[1:-1] + keep[1:]) if keep else body
     clean = token.sub(blank, code)
+    # E11: an XMLTABLE column PATH with doubled single quotes inside (''name''): Oracle refuses it with
+    #      ORA-00907 although it is a valid SQL string; XPath takes double quotes ("name"). Read in the raw code
+    #      (the strings are blanked in clean), and only where the word PATH itself is code, not a comment.
+    for m in re.finditer(r"\bpath\s+'((?:[^']|'')*)'", code, re.I):
+        if "''" in m.group(1) and clean[m.start():m.start() + 4].lower() == 'path':
+            findings.append((where, line_of(m.start()), 'E11',
+                             'XMLTABLE PATH with doubled single quotes inside fails (ORA-00907): write the XPath '
+                             'strings in double quotes, e.g. *[local-name()="author"]'))
     # E1
     for m in SQL_ONLY.finditer(clean):
         if not in_sql_statement(clean, m.start()):

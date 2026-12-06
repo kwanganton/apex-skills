@@ -195,6 +195,25 @@ procedure del(p_id number) is begin delete from t where id = p_id; end;
 **Not flagged.** Two different names or aliases (`t.id = s.id`), binds (`:new.id`), comparisons outside SQL, and
 `set a = a` in an UPDATE (an assignment, e.g. touching a row so its trigger runs).
 
+## E11: doubled single quotes in an XMLTABLE PATH
+
+**Why it fails.** Inside a SQL string, `''` is a quote, so `path '*[local-name()=''author'']'` looks right, but
+Oracle's XMLTABLE (and XMLQUERY) refuses it: ORA-00907 "missing right parenthesis" when the statement is parsed, in a
+package at compile time or, in dynamic SQL, when it runs. XPath strings take double quotes as well, and those work.
+
+```sql
+-- wrong
+select t.a from xmltable('/rss/channel' passing l_xml
+                columns a varchar2(4000) path '*[local-name()=''author''][1]') t;
+-- right
+select t.a from xmltable('/rss/channel' passing l_xml
+                columns a varchar2(4000) path '*[local-name()="author"][1]') t;
+```
+
+**Fix.** Write the XPath's own strings in double quotes. A namespace check works the same way:
+`*[local-name()="author" and namespace-uri()="http://www.itunes.com/dtds/podcast-1.0.dtd"]`.
+**Not flagged.** PATH strings without doubled quotes, `''` in other strings, and PATH inside a comment.
+
 ## W2: TO_DATE / TO_TIMESTAMP without a format mask
 
 **Why it matters.** Without a mask the text is read with the session's NLS date format, so the same code works on one
