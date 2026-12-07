@@ -83,6 +83,14 @@ Newest lessons are added at the end of their section.
   `apexafterclosedialog` (by static id, `refresh_after_dialog()`), and the dialog closes only on its own requests
   (`close_dialog(requests='CREATE,SAVE,DELETE')`), so a failed save keeps the dialog open with its message.
 
+### L10 page access protection codes: 'U' is not "Unrestricted"
+- **Cause:** the generator set `p_protection_level=>'U'`, read as "Unrestricted". In `create_page` the codes are
+  **N** = Unrestricted, **C** = Arguments Must Have Checksum, **U** = No Arguments Supported, **D** = No URL Access
+  (`apex_application_pages.page_access_protection` shows the words).
+- **Fix:** a page whose links carry item values without a checksum (an invitation code, a public link) uses `'N'`;
+  every other page keeps `'C'`. After installing, check the words in `apex_application_pages`. The value in the link
+  is then untrusted input: check it in the database (here BSH_INVITE_STATUS), never trust it on the page.
+
 ## Template for a new lesson
 
 ```
