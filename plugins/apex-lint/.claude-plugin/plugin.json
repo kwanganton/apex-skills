@@ -1,6 +1,6 @@
 {
   "name": "apex-lint",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Static check for Oracle PL/SQL and APEX code: catches the mistakes that otherwise show up only when an APEX page runs or a package compiles (NVL2 in PL/SQL, subqueries in conditions, = null, COMMIT in triggers ...), with the rule catalogue and tests.",
   "author": {
     "name": "kwanganton"

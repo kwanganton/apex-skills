@@ -214,6 +214,27 @@ select t.a from xmltable('/rss/channel' passing l_xml
 `*[local-name()="author" and namespace-uri()="http://www.itunes.com/dtds/podcast-1.0.dtd"]`.
 **Not flagged.** PATH strings without doubled quotes, `''` in other strings, and PATH inside a comment.
 
+## E12: INSERT ... SELECT with RETURNING INTO
+
+**Why it fails.** `RETURNING ... INTO` hands back the values of the row an `INSERT ... VALUES` just added. Oracle does
+not allow it on `INSERT ... SELECT` (which may add any number of rows): the unit does not compile, ORA-00933 "SQL
+command not properly ended".
+
+```sql
+-- wrong
+insert into uploaded_file (file_name, file_blob)
+select filename, blob_content from apex_application_temp_files where name = p_name
+returning id into l_id;
+-- right
+select filename, blob_content into l_name, l_blob
+from   apex_application_temp_files where name = p_name;
+insert into uploaded_file (file_name, file_blob)
+values (l_name, l_blob)
+returning id into l_id;
+```
+**Not flagged.** `INSERT ... VALUES ... RETURNING INTO` (also with a scalar subquery inside VALUES), and
+`INSERT ... SELECT` without RETURNING.
+
 ## W2: TO_DATE / TO_TIMESTAMP without a format mask
 
 **Why it matters.** Without a mask the text is read with the session's NLS date format, so the same code works on one

@@ -26,6 +26,9 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E11 doubled single quotes inside an XMLTABLE / XMLQUERY PATH string (path '*[local-name()=''a'']'):
       Oracle refuses them (ORA-00907 "missing right parenthesis"); use double quotes in the XPath instead
       (added 6 Dec 2026 after APP BSH_FEED_API would have failed on every feed)
+  E12 INSERT ... SELECT ... RETURNING ... INTO: RETURNING INTO works only with INSERT ... VALUES (ORA-00933 "SQL
+      command not properly ended" when the unit compiles; added 7 Dec 2026 after APP COURSERA_CFG_API.QUEUE_REPORT
+      stopped an install): select into variables first, then INSERT ... VALUES ... RETURNING ... INTO
   W2  TO_DATE / TO_TIMESTAMP without a format mask (depends on NLS settings)
   W3  INSERT ... VALUES (...) without a column list
   W4  VARCHAR instead of VARCHAR2
@@ -116,6 +119,15 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
             findings.append((where, line_of(m.start()), 'E11',
                              'XMLTABLE PATH with doubled single quotes inside fails (ORA-00907): write the XPath '
                              'strings in double quotes, e.g. *[local-name()="author"]'))
+    # E12: INSERT ... SELECT with RETURNING ... INTO (only INSERT ... VALUES may return values): the statement from
+    #      INSERT to its ';', with no VALUES keyword, a SELECT and a RETURNING ... INTO
+    for m in re.finditer(r'\binsert\s+into\b[^;]*;', clean, re.I):
+        stmt = m.group(0)
+        if (not re.search(r'\bvalues\b', stmt, re.I) and re.search(r'\bselect\b', stmt, re.I)
+                and re.search(r'\breturning\b[^;]*\binto\b', stmt, re.I)):
+            findings.append((where, line_of(m.start()), 'E12',
+                             'INSERT ... SELECT with RETURNING INTO fails (ORA-00933): select into variables first, '
+                             'then INSERT ... VALUES ... RETURNING ... INTO'))
     # E1
     for m in SQL_ONLY.finditer(clean):
         if not in_sql_statement(clean, m.start()):

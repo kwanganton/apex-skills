@@ -208,6 +208,13 @@ NEW_CASES = [
     ('E11', "select a into x from xmltable('/r' passing l_x columns a varchar2(9) path 'a');", False),
     ('E11', "x := 'it''s a path ''x''';", False),
     ('E11', "-- path '*[local-name()=''a'']'\nnull;", False),
+    # E12 INSERT ... SELECT ... RETURNING INTO (7 Dec 2026, APP COURSERA_CFG_API.QUEUE_REPORT)
+    ('E12', "insert into f (a, b) select a, b from t where n = p_n returning id into l_id;", True),
+    ('E12', "insert into f (a)\n select a\n from t\n returning id into l_id;", True),
+    ('E12', "insert into f (a, b) values (l_a, l_b) returning id into l_id;", False),
+    ('E12', "insert into f (a) values ((select max(a) from t)) returning id into l_id;", False),
+    ('E12', "insert into f (a, b) select a, b from t;", False),
+    ('E12', "-- insert into f (a) select a from t returning id into x;\nnull;", False),
     # W2 TO_DATE without a format mask
     ('W2', "x := to_date('2026-12-05');", True),
     ('W2', "x := to_date('2026-12-05', 'YYYY-MM-DD');", False),
