@@ -40,11 +40,20 @@ E3_CASES = [
     ('select other_pkg.priv(a) into x from t;', False),
     ('for r in (select priv(a) v from t) loop null; end loop;', True),
     ('for r in (select a from t) loop x := g(1, priv(r.a)); end loop;', False),
+    # a private function without parameters, used without brackets (7 Dec 2026, APP COURSERA_CFG_API)
+    ('update t set b = who where a = 1;', True),
+    ('insert into t (a, b) values (1, who);', True),
+    ('x := who; update t set b = x;', False),
+    ('update t set who_did = 1;', False),
+    ('select t.who into x from t;', False),
+    ('select max(who) into x from t;', False),
+    ('delete from t where who = 1;', False),
 ]
 for code, want in E3_CASES:
     findings.clear()
     text_ = ('create or replace package p as\n function pub(a number) return number;\nend p;\n/\n'
              'create or replace package body p as\n function priv(a number) return number is begin return a; end priv;\n'
+             ' function who return varchar2 is begin return user; end who;\n'
              ' function pub(a number) return number is begin return a; end pub;\n procedure t1 is x number; begin\n '
              + code + '\n end t1;\nend p;\n/\n')
     lint_object_file('test.sql', text_)
@@ -215,6 +224,11 @@ NEW_CASES = [
     ('E12', "insert into f (a) values ((select max(a) from t)) returning id into l_id;", False),
     ('E12', "insert into f (a, b) select a, b from t;", False),
     ('E12', "-- insert into f (a) select a from t returning id into x;\nnull;", False),
+    # E13 SQLERRM / SQLCODE inside SQL (7 Dec 2026, APP COURSERA_CFG_API)
+    ('E13', "update l set m = substr(sqlerrm, 1, 99) where id = 1;", True),
+    ('E13', "insert into l (m) values (sqlcode);", True),
+    ('E13', "x := sqlerrm; update l set m = x;", False),
+    ('E13', "x := substr(sqlerrm || 'a', 1, 9);", False),
     # W2 TO_DATE without a format mask
     ('W2', "x := to_date('2026-12-05');", True),
     ('W2', "x := to_date('2026-12-05', 'YYYY-MM-DD');", False),

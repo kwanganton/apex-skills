@@ -59,6 +59,10 @@ insert into pc_service_plan (service_type_id) values (l_svc);
 
 **Fix.** Put the value in a variable before the statement, or declare the function in the spec (only if it should
 be public).
+**Without brackets.** A function with no parameters is called by its bare name, and that fails the same way:
+`set unlocked_by = who` or `values (..., who)` with `function who return varchar2` in the body only. A bare name can
+also be a column of the table (Oracle then reads the column), so the lint flags it only inside an INSERT's
+`VALUES (...)`, and right of `=` in an UPDATE's SET when the unit never uses the name as a column.
 **Limit.** The lint knows the spec only when it is in the same file as the body.
 
 ## E4: text in double quotes in PL/SQL
@@ -234,6 +238,24 @@ returning id into l_id;
 ```
 **Not flagged.** `INSERT ... VALUES ... RETURNING INTO` (also with a scalar subquery inside VALUES), and
 `INSERT ... SELECT` without RETURNING.
+
+## E13: SQLERRM / SQLCODE inside a SQL statement
+
+**Why it fails.** `SQLERRM` and `SQLCODE` exist only in PL/SQL. Used inside a SQL statement, typically an UPDATE
+that records the error in an exception handler, the unit does not compile: ORA-00904 "SQLERRM": invalid identifier.
+
+```sql
+-- wrong
+exception when others then
+    update job_log set status = 'FAILED', message = substr(sqlerrm, 1, 4000) where id = l_id;
+-- right
+exception when others then
+    l_err := substr(sqlerrm || chr(10) || dbms_utility.format_error_backtrace, 1, 4000);
+    rollback;
+    update job_log set status = 'FAILED', message = l_err where id = l_id;
+```
+Read it before a ROLLBACK as well, so nothing in between can change it.
+**Not flagged.** SQLERRM / SQLCODE in PL/SQL assignments and calls.
 
 ## W2: TO_DATE / TO_TIMESTAMP without a format mask
 

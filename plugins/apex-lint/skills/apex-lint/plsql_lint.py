@@ -29,6 +29,9 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E12 INSERT ... SELECT ... RETURNING ... INTO: RETURNING INTO works only with INSERT ... VALUES (ORA-00933 "SQL
       command not properly ended" when the unit compiles; added 7 Dec 2026 after APP COURSERA_CFG_API.QUEUE_REPORT
       stopped an install): select into variables first, then INSERT ... VALUES ... RETURNING ... INTO
+  E13 SQLERRM / SQLCODE inside a SQL statement, e.g. an UPDATE of an error log in an exception handler (ORA-00904;
+      added 7 Dec 2026, APP COURSERA_CFG_API): put it in a variable first. Also since 7 Dec 2026, E3 catches a
+      private function without parameters used by its bare name in SQL ("set unlocked_by = who").
   W2  TO_DATE / TO_TIMESTAMP without a format mask (depends on NLS settings)
   W3  INSERT ... VALUES (...) without a column list
   W4  VARCHAR instead of VARCHAR2
@@ -153,6 +156,39 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
                 findings.append((where, line_of(m.start()), 'E3',
                                  f'private function {name.upper()} called inside SQL (PLS-00231): '
                                  'put its value in a variable first, or declare it in the spec'))
+        # a function without parameters ("function who return ...") is called without brackets too: its bare name
+        # inside SQL (added 7 Dec 2026 after APP COURSERA_CFG_API "unlocked_by = who" failed with PLS-00231).
+        # A bare name may also be a column of the table (Oracle then reads the column), so only two places count:
+        # inside an INSERT's VALUES (...), and right of '=' in an UPDATE's SET when the unit never uses the name
+        # as a column (t.name, "name =" on the left, or in an INSERT column list).
+        n_ = re.escape(name)
+        if re.search(r'\bfunction\s+' + n_ + r'\s+return\b', clean, re.I):
+            as_column = (re.search(r'\.' + n_ + r'\b', clean, re.I)
+                         or re.search(r'(?<![\w.$#:])' + n_ + r'\s*(=|<>|!=|\bin\b|\bis\b)', clean, re.I)
+                         or any(re.search(r'\b' + n_ + r'\b', cols.group(1), re.I) for cols in
+                                re.finditer(r'\binsert\s+into\s+[\w.$#"]+\s*\(([^()]*)\)', clean, re.I)))
+            for m in re.finditer(r'(?<![\w.$#:])' + n_ + r'(?![\w$#]|\s*\()', clean, re.I):
+                before = clean[max(0, m.start() - 40):m.start()]
+                if re.search(r'\b(function|end)\s+$', before, re.I):
+                    continue                                # the declaration and its END
+                if not in_sql_statement(clean, m.start()):
+                    continue
+                seg = clean[statement_start(clean, m.start()):m.start()]
+                vals = list(re.finditer(r'\bvalues\s*\(', seg, re.I))
+                in_values = bool(vals) and seg[vals[-1].end():].count('(') >= seg[vals[-1].end():].count(')')
+                set_rhs = (re.match(r'\s*update\b', seg, re.I) and re.search(r'\bset\b', seg, re.I)
+                           and re.search(r'=\s*$', seg) and not as_column)
+                if in_values or set_rhs:
+                    findings.append((where, line_of(m.start()), 'E3',
+                                     f'private function {name.upper()} used inside SQL (PLS-00231): '
+                                     'put its value in a variable first, or declare it in the spec'))
+    # E13: SQLERRM / SQLCODE inside a SQL statement (ORA-00904: only PL/SQL knows them), e.g. in an UPDATE of an
+    #      error log in an exception handler (added 7 Dec 2026, APP COURSERA_CFG_API)
+    for m in re.finditer(r'\b(sqlerrm|sqlcode)\b', clean, re.I):
+        if in_sql_statement(clean, m.start()):
+            findings.append((where, line_of(m.start()), 'E13',
+                             f'{m.group(1).upper()} inside a SQL statement (ORA-00904): put it in a variable first '
+                             '(l_err := sqlerrm;) and use the variable in the SQL'))
     # E4: "..." with a space or an apostrophe outside SQL is text written with the wrong quotes (in SQL it can be
     # a column alias such as "Total Hours", so SQL is left alone)
     for pos, s in quoted:
