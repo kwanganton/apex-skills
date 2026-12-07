@@ -257,6 +257,29 @@ exception when others then
 Read it before a ROLLBACK as well, so nothing in between can change it.
 **Not flagged.** SQLERRM / SQLCODE in PL/SQL assignments and calls.
 
+## E14: static SQL on a table or column made by dynamic DDL in the same block
+
+**Why it fails.** A PL/SQL block (or unit) is compiled as a whole before any of it runs. A table created with
+`execute immediate 'create table X ...'`, or a column added with `'alter table T add (C ...)'`, does not exist yet
+when the block compiles. Any static SQL in the same block that names X, or C on T, stops the block with
+ORA-00942 (table) or ORA-00904 (column), and none of it runs. That includes DDL passed as a string to a helper
+procedure.
+
+```sql
+-- wrong
+begin
+    execute immediate 'create table name_bkp as select id, name from lecturer';
+    select count(*) into l_n from name_bkp;                         -- ORA-00942: the block never runs
+end;
+-- right: dynamic for this statement too (or create the table in an earlier block)
+begin
+    execute immediate 'create table name_bkp as select id, name from lecturer';
+    execute immediate 'select count(*) from name_bkp' into l_n;
+end;
+```
+**Not flagged.** The same names inside strings (dynamic SQL), statements on other tables, `add constraint` /
+`add primary key`, and plain SQL statements outside a PL/SQL block (they run one by one, after the DDL).
+
 ## W2: TO_DATE / TO_TIMESTAMP without a format mask
 
 **Why it matters.** Without a mask the text is read with the session's NLS date format, so the same code works on one

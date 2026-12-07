@@ -32,6 +32,10 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E13 SQLERRM / SQLCODE inside a SQL statement, e.g. an UPDATE of an error log in an exception handler (ORA-00904;
       added 7 Dec 2026, APP COURSERA_CFG_API): put it in a variable first. Also since 7 Dec 2026, E3 catches a
       private function without parameters used by its bare name in SQL ("set unlocked_by = who").
+  E14 static SQL using a table or column that the same block creates with dynamic DDL ('create table X ...',
+      'alter table T add (C ...)' in a string): the block compiles before it runs, so ORA-00942 / ORA-00904 and
+      nothing runs (added 7 Dec 2026, APP lecturer_title_dept_hod install script): EXECUTE IMMEDIATE that statement
+      too, or do the DDL in an earlier block
   W2  TO_DATE / TO_TIMESTAMP without a format mask (depends on NLS settings)
   W3  INSERT ... VALUES (...) without a column list
   W4  VARCHAR instead of VARCHAR2
@@ -189,6 +193,37 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
             findings.append((where, line_of(m.start()), 'E13',
                              f'{m.group(1).upper()} inside a SQL statement (ORA-00904): put it in a variable first '
                              '(l_err := sqlerrm;) and use the variable in the SQL'))
+    # E14: static SQL that uses a table or column the same unit creates with dynamic DDL (a string holding
+    #      "create table X" or "alter table T add (C"): the whole unit compiles before any of it runs, so it stops with
+    #      ORA-00942 / ORA-00904 before the DDL is made (added 7 Dec 2026, APP lecturer_title_dept_hod install script)
+    ddl_tables, ddl_cols = set(), set()
+    for lit in token.finditer(code):
+        s = lit.group(0)
+        if not s.startswith(("'", 'q', 'Q')):
+            continue                                        # comments and quoted names hold no DDL
+        s = unq(s[1:-1]) if s.startswith("'") else s[3:-2]
+        for m in re.finditer(r'\bcreate\s+(?:global\s+temporary\s+)?table\s+(?:"?\w+"?\.)?"?(\w+)"?', s, re.I):
+            ddl_tables.add(m.group(1).lower())
+        for m in re.finditer(r'\balter\s+table\s+(?:"?\w+"?\.)?"?(\w+)"?\s+add\s*\(?\s*"?(\w+)"?', s, re.I):
+            if m.group(2).lower() not in ('constraint', 'primary', 'foreign', 'unique', 'check', 'supplemental'):
+                ddl_cols.add((m.group(1).lower(), m.group(2).lower()))
+    for t in ddl_tables:
+        for m in re.finditer(rf'\b(from|join|into|update)\s+(?:"?\w+"?\.)?"?{t}\b', clean, re.I):
+            if in_sql_statement(clean, m.start()):
+                findings.append((where, line_of(m.start()), 'E14',
+                                 f'{t.upper()} is created by dynamic DDL in this same block, but static SQL uses it: '
+                                 'the block does not compile (ORA-00942). Use EXECUTE IMMEDIATE for this statement '
+                                 'too, or create the table in an earlier block'))
+    for t, c in ddl_cols:
+        for m in re.finditer(rf'\b{c}\b', clean, re.I):
+            if not in_sql_statement(clean, m.start()):
+                continue
+            stmt = clean[clean.rfind(';', 0, m.start()) + 1: (clean.find(';', m.start()) + 1) or len(clean)]
+            if re.search(rf'\b{t}\b', stmt, re.I):
+                findings.append((where, line_of(m.start()), 'E14',
+                                 f'{t.upper()}.{c.upper()} is added by dynamic DDL in this same block, but static SQL '
+                                 'uses it: the block does not compile (ORA-00904). Use EXECUTE IMMEDIATE for this '
+                                 'statement too, or add the column in an earlier block'))
     # E4: "..." with a space or an apostrophe outside SQL is text written with the wrong quotes (in SQL it can be
     # a column alias such as "Total Hours", so SQL is left alone)
     for pos, s in quoted:

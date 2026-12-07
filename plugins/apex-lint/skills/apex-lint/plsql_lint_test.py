@@ -229,6 +229,15 @@ NEW_CASES = [
     ('E13', "insert into l (m) values (sqlcode);", True),
     ('E13', "x := sqlerrm; update l set m = x;", False),
     ('E13', "x := substr(sqlerrm || 'a', 1, 9);", False),
+    # E14 static SQL on a table / column made by dynamic DDL in the same block (7 Dec 2026, APP install script)
+    ('E14', "execute immediate 'create table bk_1 as select id from t'; select count(*) into n from bk_1;", True),
+    ('E14', "ddl('select 0 from dual', 'create table bk_1 as select id from t'); select count(*) into n from bk_1;", True),
+    ('E14', "execute immediate 'alter table dh add (lect_id number)'; select count(*) into n from dh where lect_id is null;", True),
+    ('E14', "execute immediate 'alter table dh add (lect_id number)'; update dh set lect_id = 1;", True),
+    ('E14', "execute immediate 'create table bk_1 as select id from t'; execute immediate 'select count(*) from bk_1' into n;", False),
+    ('E14', "execute immediate 'alter table dh add (lect_id number)'; select count(*) into n from other where lect_id = 1;", False),
+    ('E14', "execute immediate 'alter table dh add constraint dh_ck check (a > 0)'; select count(*) into n from dh where a = 1;", False),
+    ('E14', "-- 'create table bk_1 (a number)'\nselect count(*) into n from bk_1;", False),
     # W2 TO_DATE without a format mask
     ('W2', "x := to_date('2026-12-05');", True),
     ('W2', "x := to_date('2026-12-05', 'YYYY-MM-DD');", False),
