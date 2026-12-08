@@ -21,6 +21,9 @@ Files in this skill's folder (the base directory shown when the skill loads):
 | `lessons.md` | every known generator mistake: what it looked like, the cause, the fix |
 | `pagecheck.py` | checks generated import files for the G mistakes: `python -I pagecheck.py <files or folders>` |
 | `pagecheck_test.py` | its test cases: `python -I pagecheck_test.py` |
+| `features/README.md` | native 24.2 features worth suggesting (workflows, approvals, search, automations, e-mail templates, data loads ...): what each replaces, where Oracle's working example is |
+| `features/workflow_and_tasks.md`, `features/other_features.md` | how to generate them, with calls taken from Oracle's 24.2 sample apps |
+| `sample_calls.py` | prints real 24.2 calls from Oracle's sample apps: `python -I sample_calls.py --setup` once, then `python -I sample_calls.py "<regex>" [--app name] [--params]` |
 
 ## 1. Pick the kind of generator
 
@@ -142,6 +145,16 @@ Run every query the page will use against real data before handing the page over
    `select view_date, page_id, error_message from apex_workspace_activity_log where application_id = :app and
    error_message is not null order by view_date desc`.
 
+## 4b. Suggest better native features, then build them from Oracle's samples
+
+Before building a page, check `features/README.md`: if the page does by hand what a native APEX 24.2 feature does
+(a status column moved along by Approve / Reject buttons → human tasks and a workflow; a LIKE search → Search region;
+a scheduler job that loops over rows → automation; HTML e-mail built in PL/SQL → e-mail template; a shuttle →
+Combobox / Select Many ...), suggest it in one or two lines with what it gains, and build it only if the user agrees.
+Use 24.2 features only (Oracle's samples on branch 24.2, not later branches). Copy every call from the samples with
+`sample_calls.py` (never from memory, G3); ids stay plain numbers in your own blocks (L1) and shared components run
+in REPLACE mode (L2).
+
 ## 5. Lessons at a glance (details and fixes in `lessons.md`)
 
 | # | The mistake | Fails with |
@@ -159,6 +172,7 @@ Run every query the page will use against real data before handing the page over
 | L5 | theme style set without an APEX session | ORA-20987 |
 | L6 | a region / LOV query starting with a comment | read as PL/SQL, PLS-00428 |
 | L7-L9 | timestamped files and logs; persistent sign-in; dialogs refresh their opener | practice |
+| L10 | page `protection_level` 'U' taken for Unrestricted (it is No Arguments; Unrestricted is 'N') | session state protection violation on a link |
 
 ## 6. Keep it learning
 

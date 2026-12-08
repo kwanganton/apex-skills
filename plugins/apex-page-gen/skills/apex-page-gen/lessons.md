@@ -37,6 +37,17 @@ Newest lessons are added at the end of their section.
 - **Fix:** every page file removes the page first (`wwv_flow_imp_page.remove_page`), so it installs over an existing
   version and a revert file works the same way.
 
+### G7 an apostrophe in a comment of a faceted-search query
+- **Cause:** the new card query had `--` comments with apostrophes ("the passenger's bookings"), five in all. To count
+  the facets, APEX strips the query's final ORDER BY, and finds it by scanning for quotes and brackets without
+  skipping comments. An odd number of quotes left the scan "inside a text value", so it took the `order by ... fetch
+  first` inside a subquery for the final ORDER BY, cut there, and left a bracket open. Older comments such as
+  `--F_REQUEST_STATUS(id,'JOB')` were harmless: their quotes come in pairs.
+- **Fix:** no apostrophes in comments of a region query ("the bookings of the passenger"); pagecheck G7 flags a
+  `--` comment with an odd number of quotes in a region that a faceted search or smart filter filters, and the
+  page 40 generator refuses to write one. pagecheck itself read a header comment's apostrophe as a quote and skipped
+  the whole file as "clean"; since 8 Dec 2026 it skips `--` comments when blanking text values.
+
 ## Rules to follow by hand
 
 ### L1 ids in an existing app are plain live numbers (no offset)

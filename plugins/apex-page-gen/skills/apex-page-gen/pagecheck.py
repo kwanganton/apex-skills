@@ -20,18 +20,56 @@ Rules (each is a lesson in lessons.md):
       definition and the page fails to open (ORA-01403).
   G5  two pages with the same alias (among the newest version of each page checked together): ORA-00001 at import.
   G6  a page file without remove_page before create_page: ORA-00001 on the page when it already exists.
+  G7  a -- comment with an odd number of quotes (an apostrophe: "the passenger's") in the query of a region that a
+      faceted search or smart filter filters: the search scans the query for quotes without skipping comments,
+      loses its place and cuts the query (ORA-00907 missing right parenthesis, "Ajax call returned server error").
 """
 import re
 import sys
 from pathlib import Path
 
+# parameters that always hold a SQL query (G7); p_plug_source / p_source count only in a query region (query_params)
+G7_PARAMS = {'p_query', 'p_list_of_values_query', 'p_lov', 'p_plug_query'}
+
+
+def query_params(proc, body_orig):
+    """The parameters of this call that hold a SQL query: the fixed ones, plus p_plug_source in a region with
+    p_query_type 'SQL' and p_source in a classic report region (create_report_region)."""
+    params = set(G7_PARAMS)
+    if re.search(r"p_query_type=>'SQL'", body_orig):
+        params.add('p_plug_source')
+    if proc.endswith('create_report_region'):
+        params.add('p_source')
+    return params
 CALL = re.compile(r'^(wwv_flow_imp(?:_page|_shared)?\.\w+)\s*\(\s*$', re.M)
 PARAM = re.compile(r'^\s*,?\s*(p_\w+)\s*(=>|=)', re.M)
 
 
 def strings_blanked(text):
-    """The text with every '...' literal emptied (same length), so code inside literals is never read as calls."""
-    return re.sub(r"'(?:[^']|'')*'", lambda m: "'" + ' ' * (len(m.group(0)) - 2) + "'", text)
+    """The text with every '...' literal and every -- comment emptied (same length), so code inside literals is never
+    read as calls. Read as SQL*Plus does: an apostrophe inside a -- comment line (a header "the passenger's") does not
+    open a literal; before 8 Dec 2026 it did, and the whole file was then skipped as "clean"."""
+    out, i, n = list(text), 0, len(text)
+    while i < n:
+        if text[i] == "'":
+            # a literal: blank up to its closing quote ('' inside is a quote)
+            j = i + 1
+            while j < n and not (text[j] == "'" and text[j + 1:j + 2] != "'"):
+                j += 2 if text[j] == "'" else 1
+            for k in range(i + 1, min(j, n)):
+                if out[k] != '\n':
+                    out[k] = ' '
+            i = j + 1
+        elif text.startswith('--', i):
+            # a comment: blank to the end of the line
+            j = text.find('\n', i)
+            j = n if j < 0 else j
+            for k in range(i, j):
+                out[k] = ' '
+            i = j
+        else:
+            i += 1
+    return ''.join(out)
 
 
 def calls(text):
@@ -52,10 +90,55 @@ def name_of(body_orig):
     return f'"{m.group(1)}"' if m else ''
 
 
+def odd_quote_comments(proc, body_orig):
+    """G7 messages for one call: each text line of a query parameter (G7_PARAMS) whose -- comment holds an odd
+    number of quotes. Lines are read as APEX exports them: 'text', inside wwv_flow_string.join, or one 'text'."""
+    wanted = query_params(proc, body_orig)
+    # 1. each query parameter's value as plain SQL: its export lines decoded and joined
+    values, current = {}, None
+    for line in body_orig.split('\n'):
+        m = re.match(r"\s*,?\s*(p_\w+)\s*=>\s*", line)
+        if m:
+            # a new parameter starts; its value may follow on the same line
+            current, line = m.group(1), line[m.end():]
+            if line.startswith('wwv_flow_string.join('):
+                continue
+        line = line.strip()
+        if current not in wanted or not line.startswith("'"):
+            continue
+        # the line's text: outer quotes and the trailing ',' / '))' taken off, doubled quotes made single
+        values.setdefault(current, []).append(re.sub(r"'(\)\))?,?$", '', line[1:]).replace("''", "'"))
+    # 2. read each value as SQL does (text in quotes, /* */ and -- comments) and test each -- comment
+    out = []
+    for param, lines in values.items():
+        sql, i, n = '\n'.join(lines), 0, len('\n'.join(lines))
+        while i < n:
+            if sql[i] == "'":                                   # a text literal: skip to its closing quote
+                j = sql.find("'", i + 1)
+                while j >= 0 and sql[j + 1:j + 2] == "'":
+                    j = sql.find("'", j + 2)
+                i = n if j < 0 else j + 1
+            elif sql.startswith('/*', i):                       # a block comment or hint: skip it
+                j = sql.find('*/', i + 2)
+                i = n if j < 0 else j + 2
+            elif sql.startswith('--', i):                       # a line comment: its quotes must pair up
+                j = sql.find('\n', i)
+                comment = sql[i:] if j < 0 else sql[i:j]
+                if comment.count("'") % 2:
+                    out.append(f'{param}: odd number of quotes in a -- comment ("{comment.strip()[:60]}"); '
+                               f'reword it without the apostrophe (e.g. "of the passenger")')
+                i = n if j < 0 else j
+            else:
+                i += 1
+    return out
+
+
 def check_file(path, text):
     findings = []
     seen_page_alias = None
     previous = []                                  # (proc, body) of the calls so far, for G4
+    # the regions filtered by a faceted search or smart filter on this page (for G7)
+    filtered = set(re.findall(r"p_filtered_region_id=>wwv_flow_imp\.id\((\d+)\)", text))
     for proc, body, start, body_orig in calls(text):
         comp = f'{proc.split(".")[-1]} {name_of(body_orig)}'.strip()
         params = PARAM.findall(body)
@@ -83,9 +166,15 @@ def check_file(path, text):
             elif last_plug != len(previous) - 1:
                 between = previous[-1][0].split('.')[-1]
                 findings.append(('G4', comp, f'{between} sits between the interactive report region and its worksheet'))
+        # G7: an odd number of quotes in a -- comment of the query of a region that a faceted search or smart
+        # filter filters (that search scans the query for quotes without skipping comments)
+        m = re.match(r"\s*p_id=>wwv_flow_imp\.id\((\d+)\)", body_orig)
+        if proc.endswith('create_page_plug') and m and m.group(1) in filtered:
+            findings.extend(('G7', comp, msg) for msg in odd_quote_comments(proc, body_orig))
         previous.append((proc, body, body_orig))
-    # G6: a page file must remove the page before creating it
-    if re.search(r'wwv_flow_imp_page\.create_page\s*\(', text) and 'remove_page' not in text:
+    # G6: a page file must remove the page before creating it (read in the code, not inside text values)
+    plain = strings_blanked(text)
+    if re.search(r'wwv_flow_imp_page\.create_page\s*\(', plain) and 'remove_page' not in plain:
         findings.append(('G6', 'create_page', 'no wwv_flow_imp_page.remove_page before create_page'))
     return findings, seen_page_alias
 

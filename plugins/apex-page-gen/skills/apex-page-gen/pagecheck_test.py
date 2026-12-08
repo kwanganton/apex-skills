@@ -30,8 +30,42 @@ def plug(name, extra=''):
 WS = "wwv_flow_imp_page.create_worksheet(\n p_id=>wwv_flow_imp.id(2)\n,p_max_row_count=>'1000000'\n);\n"
 IR = ",p_plug_source_type=>'NATIVE_IR'\n"
 
+# a query region's source (G7 reads p_plug_source only in a region with query type SQL)
+JOIN = ",p_query_type=>'SQL'\n,p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
+# a faceted search that filters region id(1) (G7 checks only filtered regions)
+FS = ("wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(9)\n,p_plug_name=>'Search'\n"
+      ",p_filtered_region_id=>wwv_flow_imp.id(1)\n);\n")
+END = 'end;\n/\n'
+
 CASES = [
     # (name, file text, rules expected)
+    ('G7 apostrophe in a filtered query comment',
+     HEAD + page() + plug('A', JOIN + "'select id',\n'  -- the passenger''s bookings',\n'  from t'))\n") + FS + END,
+     {'G7'}),
+    ('G7 apostrophe in a one-line filtered query comment',
+     HEAD + page() + plug('A', ",p_query_type=>'SQL'\n,p_plug_source=>'select id -- the view''s id'\n") + FS + END,
+     {'G7'}),
+    ('G7 not: no faceted search on the region',
+     HEAD + page() + plug('A', JOIN + "'select id',\n'  -- the passenger''s bookings',\n'  from t'))\n") + END,
+     set()),
+    ('G7 not: a PL/SQL region (no query type)',
+     HEAD + page() + plug('A', ",p_plug_source=>'null; -- the view''s id'\n") + FS + END, set()),
+    ('G7 not: -- inside a text value (CSS class)',
+     HEAD + page() + plug('A', JOIN + "'select ''<b class=\"t-Button--small\">'' x',\n'  from t'))\n") + FS + END,
+     set()),
+    ('an apostrophe in a header comment does not hide the calls',
+     "-- the passenger's page\n" + HEAD + page(template_param='p_page_template') + END, {'G3'}),
+    ('G6 not: create_page named inside a text value',
+     "begin\nx := 'wwv_flow_imp_page.create_page(';\nend;\n/\n", set()),
+    ('G7 not: paired quotes in a comment',
+     HEAD + page() + plug('A', JOIN + "'select id',\n'  --F_STATUS(id,''JOB'')',\n'  from t'))\n") + FS + END,
+     set()),
+    ('G7 not: apostrophe in a literal, no comment',
+     HEAD + page() + plug('A', JOIN + "'select ''it''''s'' x',\n'  from t'))\n") + FS + END, set()),
+    ('G7 not: an HTML comment',
+     HEAD + page() + plug('A', ",p_plug_source=>'<!-- the page''s header -->'\n") + FS + END, set()),
+    ('G7 not: outside a query (header text)',
+     HEAD + page() + plug('A', ",p_plug_header=>'-- the passenger''s'\n") + FS + END, set()),
     ('clean page', HEAD + page() + plug('A') + 'end;\n/\n', set()),
     ('G1 = without >', HEAD + page() + plug('A', ",p_plug_source='x'\n") + 'end;\n/\n', {'G1'}),
     ('G1 not inside a literal', HEAD + page() + plug('A', ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
