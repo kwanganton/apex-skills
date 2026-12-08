@@ -21,8 +21,11 @@ Rules (each is a lesson in lessons.md):
   G5  two pages with the same alias (among the newest version of each page checked together): ORA-00001 at import.
   G6  a page file without remove_page before create_page: ORA-00001 on the page when it already exists.
   G7  a -- comment with an odd number of quotes (an apostrophe: "the passenger's") in the query of a region that a
-      faceted search or smart filter filters: the search scans the query for quotes without skipping comments,
-      loses its place and cuts the query (ORA-00907 missing right parenthesis, "Ajax call returned server error").
+      faceted search or smart filter filters. A precaution: first suspected for the ORA-00907 of G8, but not its
+      cause (removing the apostrophes did not help); kept because an unpaired quote is what such a scan can misread.
+  G8  FETCH FIRST / NEXT (with an ORDER BY) inside the query of a region that a faceted search or smart filter
+      filters: the search takes the inner ORDER BY for the end of the query, cuts it there and fails with ORA-00907
+      missing right parenthesis ("Ajax call returned server error ... for Search").
 """
 import re
 import sys
@@ -171,6 +174,12 @@ def check_file(path, text):
         m = re.match(r"\s*p_id=>wwv_flow_imp\.id\((\d+)\)", body_orig)
         if proc.endswith('create_page_plug') and m and m.group(1) in filtered:
             findings.extend(('G7', comp, msg) for msg in odd_quote_comments(proc, body_orig))
+            # G8: FETCH FIRST / NEXT (a row limit, with its ORDER BY) inside such a query: the search takes the inner
+            # ORDER BY for the end of the query and cuts it there (ORA-00907, APP app 199 page 40, 8 Dec 2026)
+            if re.search(r"p_query_type=>'SQL'", body_orig) and re.search(r"\bfetch\s+(first|next)\b", body_orig, re.I):
+                findings.append(('G8', comp, 'FETCH FIRST / NEXT in the query of a region filtered by a faceted search '
+                                             'or smart filter: write the lookup without it (e.g. where id = (select '
+                                             'max(id) ...)), or the search cuts the query (ORA-00907)'))
         previous.append((proc, body, body_orig))
     # G6: a page file must remove the page before creating it (read in the code, not inside text values)
     plain = strings_blanked(text)

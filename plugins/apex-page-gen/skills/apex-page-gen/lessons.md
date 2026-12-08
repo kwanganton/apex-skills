@@ -37,16 +37,22 @@ Newest lessons are added at the end of their section.
 - **Fix:** every page file removes the page first (`wwv_flow_imp_page.remove_page`), so it installs over an existing
   version and a revert file works the same way.
 
-### G7 an apostrophe in a comment of a faceted-search query
-- **Cause:** the new card query had `--` comments with apostrophes ("the passenger's bookings"), five in all. To count
-  the facets, APEX strips the query's final ORDER BY, and finds it by scanning for quotes and brackets without
-  skipping comments. An odd number of quotes left the scan "inside a text value", so it took the `order by ... fetch
-  first` inside a subquery for the final ORDER BY, cut there, and left a bracket open. Older comments such as
-  `--F_REQUEST_STATUS(id,'JOB')` were harmless: their quotes come in pairs.
-- **Fix:** no apostrophes in comments of a region query ("the bookings of the passenger"); pagecheck G7 flags a
-  `--` comment with an odd number of quotes in a region that a faceted search or smart filter filters, and the
-  page 40 generator refuses to write one. pagecheck itself read a header comment's apostrophe as a quote and skipped
-  the whole file as "clean"; since 8 Dec 2026 it skips `--` comments when blanking text values.
+### G8 FETCH FIRST inside a query that a faceted search or smart filter filters
+- **Cause:** the card query found the latest status with `outer apply (select ... order by ss.id desc fetch first 1
+  row only) st`. To count its filters, the search takes the query apart around its final ORDER BY; it took that
+  inner `order by ... fetch first` for the end of the query, cut it there and left `outer apply (` unclosed.
+- **Fix:** no FETCH FIRST / NEXT inside such a query: the latest row is the row with the highest id,
+  `(select ss.job_status from shuttle_status ss where ss.id = (select max(s2.id) from shuttle_status s2 where
+  s2.request_id = r.id))` (same rows, same speed with an index on (request_id, id)). Proven in the working copy app
+  105 (18:04) before app 199 (18:10). pagecheck G8 flags it.
+- **Also learnt:** try a changed region query of a page with a faceted search or smart filters in a working copy
+  first, opening the page and using every filter: running the query alone does not show this.
+
+### G7 an apostrophe in a comment of a faceted-search query (a precaution, not the cause)
+- **Kept as a precaution:** pagecheck G7 flags a `--` comment with an odd number of quotes in a region that a faceted
+  search or smart filter filters; reword it ("the bookings of the passenger"). Found on the way: pagecheck read a
+  header comment's apostrophe as a quote and skipped the whole file as "clean"; since 8 Dec 2026 it skips `--`
+  comments when blanking text values.
 
 ## Rules to follow by hand
 

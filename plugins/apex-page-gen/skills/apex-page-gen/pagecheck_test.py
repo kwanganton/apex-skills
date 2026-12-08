@@ -45,6 +45,17 @@ CASES = [
     ('G7 apostrophe in a one-line filtered query comment',
      HEAD + page() + plug('A', ",p_query_type=>'SQL'\n,p_plug_source=>'select id -- the view''s id'\n") + FS + END,
      {'G7'}),
+    ('G8 fetch first inside a filtered query',
+     HEAD + page() + plug('A', JOIN + "'select r.id, st.s',\n'  from r outer apply (select s from t where t.r = r.id',\n"
+                               "'  order by t.id desc fetch first 1 row only) st'))\n") + FS + END,
+     {'G8'}),
+    ('G8 not: fetch first in a query no search filters',
+     HEAD + page() + plug('A', JOIN + "'select r.id from r order by r.id fetch first 5 rows only'))\n") + END,
+     set()),
+    ('G8 not: the max(id) form',
+     HEAD + page() + plug('A', JOIN + "'select r.id, (select s from t where t.id = (select max(id) from t t2 where t2.r = r.id)) s',\n"
+                               "'  from r'))\n") + FS + END,
+     set()),
     ('G7 not: no faceted search on the region',
      HEAD + page() + plug('A', JOIN + "'select id',\n'  -- the passenger''s bookings',\n'  from t'))\n") + END,
      set()),
