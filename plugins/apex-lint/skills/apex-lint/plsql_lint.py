@@ -40,6 +40,13 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W3  INSERT ... VALUES (...) without a column list
   W4  VARCHAR instead of VARCHAR2
   W5  a statement right after RETURN / RAISE in the same block (never runs)
+  From the pllint project's rule list (ideas only, 8 Dec 2026):
+  W6  UPDATE / DELETE without WHERE (changes every row)
+  W7  COMMIT inside a loop
+  W8  SELECT ... INTO inside a loop (one query per row)
+  W9  NOT IN (SELECT ...): no rows at all when the subquery returns a NULL; NOT EXISTS
+  W10 EXECUTE IMMEDIATE / OPEN ... FOR built with || from input (an APEX item, V(), a p_ parameter): SQL injection;
+      binds (USING) for values, DBMS_ASSERT for names
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
   APEX page / component files: process code (p_process_sql_clob), PL/SQL dynamic content (p_plug_source of
@@ -289,15 +296,16 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
     # W1
     for m in re.finditer(r'when\s+others\s+then\s+null\s*;', clean, re.I):
         findings.append((where, line_of(m.start()), 'W1', 'WHEN OTHERS THEN NULL'))
-    check_common_bugs(clean, where, line_of)
+    check_common_bugs(clean, where, line_of, code)
 
 
 def statement_start(clean, pos):
     """Where the statement holding pos begins: after the last ';' or BEGIN / THEN / ELSE / LOOP / IS / AS / DECLARE /
     EXCEPTION before it. Used to tell an UPDATE's SET list and a declaration from an expression."""
-    start = clean.rfind(';', 0, pos) + 1
-    for m in re.finditer(r'\b(begin|loop|then|else|is|as|declare|exception)\b', clean[start:pos], re.I):
-        start_kw = start + m.end()
+    base = clean.rfind(';', 0, pos) + 1
+    start = base
+    for m in re.finditer(r'\b(begin|loop|then|else|is|as|declare|exception)\b', clean[base:pos], re.I):
+        start_kw = base + m.end()                           # m counts from base (8 Dec 2026: was from the moving start)
         if not in_sql_statement(clean, start_kw):
             start = start_kw
     return start
@@ -339,7 +347,7 @@ def top_level_commas(args):
     return n
 
 
-def check_common_bugs(clean, where, line_of):
+def check_common_bugs(clean, where, line_of, raw=None):
     """Rules E7-E10, W2-W5 (5 Dec 2026). The ideas come from the common PL/SQL rule sets (Trivadis coding guidelines / db* CODECOP,
     ZPA, SonarQube), keeping only the ones that catch real bugs and that a pattern can check without false findings;
     no rule text or code is copied. Input: the code with strings and comments blanked (clean). Output: findings."""
@@ -399,6 +407,105 @@ def check_common_bugs(clean, where, line_of):
             continue
         findings.append((where, line_of(m.start()), 'W5',
                          f'code after {m.group(1).upper()} in the same block never runs ({nxt.upper()} ...)'))
+    check_loop_and_dynamic_sql(clean, where, line_of, raw)
+
+
+def loop_depth(clean, pos):
+    """How many LOOP ... END LOOP blocks are open at pos (0 = not inside a loop). END LOOP is read first, so its LOOP
+    word is not counted as an opening. Used by W7 and W8."""
+    depth = 0
+    for m in re.finditer(r'\bend\s+loop\b|\bloop\b', clean[:pos], re.I):
+        depth += -1 if m.group(0).lower().startswith('end') else 1
+    return max(depth, 0)
+
+
+def statement_text(clean, pos):
+    """The statement from pos up to its ';' (strings and comments are blanked, so a ';' in a string does not count)."""
+    end = clean.find(';', pos)
+    return clean[pos:end if end >= 0 else len(clean)]
+
+
+# operands that bring outside input into dynamic SQL (W10): an APEX item or bind (:P1_X), V('...') / NV('...'),
+# APEX_UTIL.GET_SESSION_STATE, or a parameter named p_...
+INPUT_OPERAND = re.compile(r':[a-z]\w*|\bn?v\s*\(|\bapex_util\.get_session_state\s*\(|\bp_\w+', re.I)
+
+
+def check_loop_and_dynamic_sql(clean, where, line_of, raw=None):
+    """Rules W6-W10 (8 Dec 2026, after a look at the pllint project's rules; ideas only, no
+    code copied). Called by check_common_bugs. Input: the code with strings and comments blanked (clean) and the
+    original code (raw, for lint-ok comments). Output: findings.
+    A W6-W10 finding that is meant (e.g. a commit per row because an outside service has already acted) is silenced
+    by a comment "lint-ok W7: why" in the statement's lead-in (after the previous ';') or on its own line."""
+    raw = raw if raw is not None else clean
+    stored = bool(re.match(r'\s*create\b', clean, re.I))    # a stored unit: its p_ parameters come from callers
+
+    def add(pos, rule, msg):
+        # skip it when a "lint-ok <rule>" comment sits between the previous ';' and the end of this line
+        a = clean.rfind(';', 0, pos) + 1
+        b = raw.find('\n', pos)
+        if re.search(r'lint-ok\b[^\n]*\b' + rule + r'\b', raw[a:b if b >= 0 else len(raw)], re.I):
+            return
+        findings.append((where, line_of(pos), rule, msg))
+    # W6: UPDATE / DELETE with no WHERE changes every row. Only a statement that starts with UPDATE / DELETE (not
+    #     SELECT ... FOR UPDATE, a trigger's "before update on", a MERGE's UPDATE SET, or a collection's .DELETE)
+    for m in re.finditer(r'(?<![.\w$#])(update|delete)\b', clean, re.I):
+        st = statement_start(clean, m.start())
+        if clean[st:m.start()].strip():
+            continue                                        # not the statement's first word
+        stmt = statement_text(clean, m.start())
+        if m.group(1).lower() == 'update' and not re.search(r'\bset\b', stmt, re.I):
+            continue                                        # not an UPDATE statement (e.g. a name "update")
+        flat, prev = stmt, None
+        while prev != flat:                                 # a WHERE inside a subquery does not count
+            prev, flat = flat, re.sub(r'\([^()]*\)', ' ', flat)
+        if not re.search(r'\bwhere\b', flat, re.I):
+            add(m.start(), 'W6',
+                             f'{m.group(1).upper()} without WHERE changes every row of the table: add the WHERE '
+                             '(or say why in a comment if every row is meant)')
+    # W7: COMMIT inside a loop: slow, and a failure halfway leaves part of the work committed (ORA-01555 risk too)
+    for m in re.finditer(r'\bcommit\b\s*(work\s*)?;', clean, re.I):
+        if loop_depth(clean, m.start()):
+            add(m.start(), 'W7',
+                             'COMMIT inside a loop: commit once after the loop (or every N rows on purpose)')
+    # W8: SELECT ... INTO inside a loop runs one query per row (N+1): join it into the loop's cursor instead
+    for m in re.finditer(r'\bselect\b', clean, re.I):
+        st = statement_start(clean, m.start())
+        if clean[st:m.start()].strip() or not loop_depth(clean, m.start()):
+            continue
+        head = re.split(r'\bfrom\b', statement_text(clean, m.start()), maxsplit=1, flags=re.I)[0]
+        if re.search(r'\binto\b', head, re.I):
+            add(m.start(), 'W8',
+                             'SELECT INTO inside a loop runs one query per row: join it into the loop\'s cursor')
+    # W9: NOT IN (subquery) returns no rows at all when the subquery returns one NULL: use NOT EXISTS
+    for m in re.finditer(r'\bnot\s+in\s*\(\s*(select|with)\b', clean, re.I):
+        add(m.start(), 'W9',
+                         'NOT IN (SELECT ...) finds nothing if the subquery returns a NULL: use NOT EXISTS (or '
+                         'filter the NULLs out in the subquery)')
+    # W10: dynamic SQL built with || from outside input (an APEX item, V(), a p_ parameter): SQL injection.
+    #      Read the EXECUTE IMMEDIATE / OPEN ... FOR text, and the assignments to a variable it runs
+    #      (l_sql := '...' || p_x; execute immediate l_sql;). DBMS_ASSERT-wrapped operands are safe.
+    pieces = []
+    run_vars = set()
+    for m in re.finditer(r'\b(execute\s+immediate|open\s+\w+\s+for)\b', clean, re.I):
+        expr = re.split(r'\b(using|into|bulk|returning)\b', statement_text(clean, m.end()), maxsplit=1,
+                        flags=re.I)[0]
+        pieces.append((m.start(), expr))
+        v = re.fullmatch(r'\s*\(?\s*([a-z]\w*)\s*\)?\s*', expr, re.I)
+        if v:
+            run_vars.add(v.group(1).lower())
+    for var in run_vars:
+        for m in re.finditer(r'(?<![\w.$#])' + re.escape(var) + r'\s*:=', clean, re.I):
+            pieces.append((m.start(), statement_text(clean, m.end())))
+    for pos, expr in pieces:
+        if '||' not in expr:
+            continue
+        safe = re.sub(r'\b(sys\.)?dbms_assert\.\w+\s*\((?:[^()]|\([^()]*\))*\)', ' ', expr, flags=re.I)
+        bad = next((b for b in INPUT_OPERAND.finditer(safe)
+                    if stored or not b.group(0).lower().startswith('p_')), None)
+        if bad:
+            add(pos, 'W10',
+                             f'dynamic SQL built with || from input ({bad.group(0).strip()}): SQL injection risk. '
+                             'Pass values as binds (USING), wrap names in DBMS_ASSERT')
 
 
 def lint_object_file(path, text):

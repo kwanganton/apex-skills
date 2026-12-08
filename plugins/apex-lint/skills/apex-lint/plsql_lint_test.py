@@ -258,6 +258,49 @@ NEW_CASES = [
     ('W5', 'if a then return 1; else return 2; end if;', False),
     ('W5', "raise_application_error(-20001, 'x'); x := 2;", False),
     ('W5', 'if a then raise e_bad; elsif b then null; end if;', False),
+    # W6-W10 (8 Dec 2026, ideas from the pllint project's rule list)
+    # W6 UPDATE / DELETE without WHERE
+    ('W6', 'update t set a = 1;', True),
+    ('W6', 'delete from t;', True),
+    ('W6', 'if x then delete t; end if;', True),
+    ('W6', 'update t set a = 1 where id = 2;', False),
+    ('W6', 'delete from t where id = 2;', False),
+    ('W6', 'l_tab.delete; l_tab.delete(1);', False),
+    ('W6', 'select a into x from t where id = 1 for update;', False),
+    ('W6', 'for r in (select a from t for update) loop null; end loop;', False),
+    ('W6', 'merge into t using s on (t.id = s.id) when matched then update set t.a = s.a;', False),
+    ('W6', 'update t set a = (select max(b) from u where u.id = 1);', True),
+    ('W6', 'update t set a = 1 where current of c;', False),
+    # W7 COMMIT inside a loop
+    ('W7', 'for r in (select a from t) loop update u set b = r.a where id = 1; commit; end loop;', True),
+    ('W7', 'loop exit when x; commit; end loop;', True),
+    ('W7', 'for r in (select a from t) loop null; end loop; commit;', False),
+    ('W7', 'update u set b = 1 where id = 1; commit;', False),
+    # W8 SELECT INTO inside a loop
+    ('W8', 'for r in (select a from t) loop select b into x from u where u.a = r.a; end loop;', True),
+    ('W8', 'while i < 3 loop if a then select count(*) into n from u; end if; end loop;', True),
+    ('W8', 'for r in (select a from t) loop x := r.a; end loop;', False),
+    ('W8', 'select b into x from u where id = 1; for r in (select a from t) loop null; end loop;', False),
+    ('W8', 'for r in (select a from t) loop insert into u (a) select a from v; end loop;', False),
+    # W9 NOT IN (subquery)
+    ('W9', 'select count(*) into n from t where a not in (select b from u);', True),
+    ('W9', 'select count(*) into n from t where a not in (1, 2);', False),
+    ('W9', 'select count(*) into n from t where not exists (select 1 from u where u.b = t.a);', False),
+    # W10 dynamic SQL built with || from input
+    ('W10', "execute immediate 'select count(*) from t where a = ''' || :P1_X || '''' into n;", True),
+    # p_ in an anonymous block is a local helper's parameter (an install script), not outside input
+    ('W10', "execute immediate 'delete from t where a = ' || p_id;", False),
+    ('W10', "l_sql := 'select a from t where b = ' || v('P1_B'); open c for l_sql;", True),
+    ('W10', "l_sql := 'select a from t'; l_sql := l_sql || ' where b = ' || :P1_B; execute immediate l_sql into x;", True),
+    # lint-ok silences W6-W10 for one statement
+    ('W7', "for r in (select a from t) loop f(r.a);\n -- lint-ok W7: the service has already acted\n commit; end loop;", False),
+    ('W7', "for r in (select a from t) loop f(r.a); commit; -- lint-ok W7: one per row\n end loop;", False),
+    ('W7', "for r in (select a from t) loop f(r.a); commit; -- lint-ok W6\n end loop;", True),
+    ('W10', "execute immediate 'select count(*) from t where a = :1' into n using p_id;", False),
+    ('W10', "execute immediate 'drop table ' || dbms_assert.enquote_name(p_name);", False),
+    ('W10', "execute immediate 'select count(*) from ' || sys.dbms_assert.sql_object_name(p_tab) into n;", False),
+    ('W10', "for r in (select table_name from user_tables) loop execute immediate 'drop table ' || r.table_name; end loop;", False),
+    ('W10', "l_sql := 'x' || p_a; dbms_output.put_line(l_sql);", False),
 ]
 for rule, code, want in NEW_CASES:
     findings.clear()
@@ -266,6 +309,20 @@ for rule, code, want in NEW_CASES:
         failed += 1
         print('FAIL', rule, want, code, [f[2] for f in findings])
 CASES += NEW_CASES
+# W10 in a stored unit: its p_ parameters come from callers (8 Dec 2026)
+W10_STORED = [
+    ("create or replace procedure d(p_id varchar2) is begin execute immediate 'delete from t where a = ' || p_id; end d;", True),
+    ("create or replace procedure d(p_id varchar2) is l_sql varchar2(99); begin l_sql := 'delete from t where a = ' || p_id;"
+     " execute immediate l_sql; end d;", True),
+    ("create or replace procedure d(p_id varchar2) is begin execute immediate 'delete from t where a = :1' using p_id; end d;", False),
+]
+for code, want in W10_STORED:
+    findings.clear()
+    check_plsql(code, 'test')
+    if any(f[2] == 'W10' for f in findings) != want:
+        failed += 1
+        print('FAIL W10 stored', want, code, [f[2] for f in findings])
+CASES += W10_STORED
 # W5 must not read a function's declared return type as a RETURN statement
 for text_, want in (('create or replace package p as\n function f return number;\n procedure g;\nend p;\n/\n', False),
                     ('create or replace function f return number is\nbegin\n return 1;\nend f;\n/\n', False)):

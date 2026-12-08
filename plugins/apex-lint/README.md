@@ -6,7 +6,8 @@ when a package fails to compile. It reads plain SQL / PL/SQL scripts and APEX ex
 conditions by their type and language).
 
 The rules are mistakes met on real projects (E1-E6) plus the bug-catching rules of the common PL/SQL rule sets
-(E7-E10, W2-W5; ideas from the Trivadis coding guidelines, ZPA and SonarQube, no text or code copied). Style rules
+(E7-E10, W2-W5; ideas from the Trivadis coding guidelines, ZPA and SonarQube) and the pllint project (W6-W10), no
+text or code copied. A meant W6-W10 finding is silenced for one statement with a comment `-- lint-ok W7: why`. Style rules
 are left out: every rule here is a bug or a near-certain one.
 
 ## Install
@@ -53,6 +54,11 @@ Exit code 1 when there is an E finding, so it works as a git pre-commit hook.
 | W3 | INSERT ... VALUES without a column list | breaks when a column is added |
 | W4 | VARCHAR instead of VARCHAR2 | reserved type |
 | W5 | a statement right after RETURN / RAISE | never runs |
+| W6 | UPDATE / DELETE without WHERE | changes every row |
+| W7 | COMMIT inside a loop | slow, half-done work on failure |
+| W8 | SELECT ... INTO inside a loop | one query per row |
+| W9 | NOT IN (SELECT ...) | no rows when the subquery has a NULL |
+| W10 | dynamic SQL built with `\|\|` from input (`:P1_X`, `V()`, `p_` parameter) | SQL injection |
 
 Details, wrong / right examples and fixes: `skills/apex-lint/rules.md`.
 

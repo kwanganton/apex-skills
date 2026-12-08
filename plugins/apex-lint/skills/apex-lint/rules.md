@@ -304,6 +304,55 @@ a missing END IF.
 **Fix.** Move or remove the line. **Not flagged.** The next branch (`ELSE`, `ELSIF`, `WHEN`, `EXCEPTION`, `END`),
 `RAISE_APPLICATION_ERROR`, and a function's declared `RETURN type`.
 
+## W6-W10: ideas from the pllint project's rule list (8 Dec 2026)
+
+Added 8 Dec 2026 after a look at github.com/koustapp/pllint: ideas only, no code copied.
+All five can be meant, so they are warnings. When one is meant, say so in a comment that the lint reads:
+`-- lint-ok W7: the outside service has already acted, so each row is committed` placed just before the statement
+(after the previous `;`) or on the statement's first line. The comment names the rule and says why; it silences that
+rule for that statement only.
+
+## W6: UPDATE / DELETE without WHERE
+
+**Why it matters.** It changes every row of the table. Usually a lost WHERE (a line deleted, a condition moved).
+**Fix.** Add the WHERE. If every row is meant (clearing a work table), add a `lint-ok W6` comment saying so.
+**Not flagged.** `SELECT ... FOR UPDATE`, a trigger's `BEFORE UPDATE ON`, a MERGE's `UPDATE SET`, a collection's
+`.DELETE`, `WHERE CURRENT OF`. A WHERE inside a subquery of the SET list does not count as the statement's WHERE.
+
+## W7: COMMIT inside a loop
+
+**Why it matters.** One commit per row is slow, and a failure halfway leaves part of the work saved and part not, with
+no clean point to rerun from (and ORA-01555 risk on the loop's own cursor).
+**Fix.** Commit once after the loop. Keep it per row only when each row must survive on its own (an outside service
+has already acted on it, or one row's failure must not undo the others), with a `lint-ok W7` comment.
+**Not flagged.** A COMMIT after `END LOOP`.
+
+## W8: SELECT ... INTO inside a loop
+
+**Why it matters.** One query per loop row (the "N+1" pattern): fine for 10 rows, slow for 10,000.
+**Fix.** Join the lookup into the loop's cursor (`for r in (select a.*, b.name from a join b ...)`), or read it once
+before the loop.
+**Not flagged.** A SELECT INTO before or after the loop; `INSERT ... SELECT` in a loop.
+
+## W9: NOT IN (subquery)
+
+**Why it matters.** `a not in (select b from u)` returns no rows at all when any `b` is NULL (NULL makes the NOT IN
+unknown for every row). No error: the report is simply empty.
+**Fix.** `not exists (select 1 from u where u.b = t.a)`, or `where b is not null` inside the subquery.
+**Not flagged.** `NOT IN (1, 2)` with a list of values.
+
+## W10: dynamic SQL built with || from input
+
+**Why it matters.** `execute immediate 'delete from t where a = ' || :P1_X` runs whatever the user typed as SQL
+(SQL injection).
+**Fix.** Values as binds: `execute immediate 'delete from t where a = :1' using :P1_X`. Names (table, column) through
+`DBMS_ASSERT.ENQUOTE_NAME` / `SQL_OBJECT_NAME` / `SIMPLE_SQL_NAME`.
+**Flagged.** EXECUTE IMMEDIATE / OPEN ... FOR text, or a variable it runs (`l_sql := ... || ...`), concatenating an
+APEX item or bind (`:P1_X`), `V('...')` / `NV('...')`, `APEX_UTIL.GET_SESSION_STATE`, or (in a stored unit, CREATE
+...) a parameter named `p_...`.
+**Not flagged.** Operands wrapped in DBMS_ASSERT; dictionary values (`r.table_name`); a `p_` parameter of a helper
+inside an anonymous block (an install script's local procedure, fed literals).
+
 ---
 
 ## Template for a new rule

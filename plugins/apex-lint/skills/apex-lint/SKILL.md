@@ -1,6 +1,6 @@
 ---
 name: apex-lint
-description: A static check for Oracle SQL / PL/SQL and APEX code (plsql_lint.py) and the catalogue of mistakes it catches (E1 NVL2/DECODE in PL/SQL, E2 END label, E3 private function in SQL, E4 text in double quotes, E5 subquery in a PL/SQL expression, E6 APEX_MAIL.SEND text and CLOB bodies, E7 comparison with NULL, E8 COMMIT in a trigger, E9 RAISE_APPLICATION_ERROR number, E10 a column compared with itself, E11 quotes in an XMLTABLE PATH, W1 WHEN OTHERS THEN NULL, W2 TO_DATE without a mask, W3 INSERT without columns, W4 VARCHAR, W5 code after RETURN). Use before handing over or committing any .sql / PL/SQL script, APEX page or component file, or generator output; when an APEX page fails with "Error processing condition" or "Error during rendering of region", or code fails with PLS- / ORA- compile errors; and whenever a new kind of SQL / PL/SQL mistake turns up, to add it as a rule.
+description: A static check for Oracle SQL / PL/SQL and APEX code (plsql_lint.py) and the catalogue of mistakes it catches (E1 NVL2/DECODE in PL/SQL, E2 END label, E3 private function in SQL, E4 text in double quotes, E5 subquery in a PL/SQL expression, E6 APEX_MAIL.SEND text and CLOB bodies, E7 comparison with NULL, E8 COMMIT in a trigger, E9 RAISE_APPLICATION_ERROR number, E10 a column compared with itself, E11 quotes in an XMLTABLE PATH, W1 WHEN OTHERS THEN NULL, W2 TO_DATE without a mask, W3 INSERT without columns, W4 VARCHAR, W5 code after RETURN, W6 UPDATE/DELETE without WHERE, W7 COMMIT in a loop, W8 SELECT INTO in a loop, W9 NOT IN subquery, W10 dynamic SQL built from input). Use before handing over or committing any .sql / PL/SQL script, APEX page or component file, or generator output; when an APEX page fails with "Error processing condition" or "Error during rendering of region", or code fails with PLS- / ORA- compile errors; and whenever a new kind of SQL / PL/SQL mistake turns up, to add it as a rule.
 ---
 
 # apex-lint: catch the PL/SQL mistakes before they reach a page
@@ -93,5 +93,10 @@ python -I <this skill's folder>/plsql_lint.py <files or folders>
 | W3 | INSERT ... VALUES without a column list | breaks when a column is added |
 | W4 | VARCHAR instead of VARCHAR2 | reserved type |
 | W5 | a statement right after RETURN / RAISE | never runs |
+| W6 | UPDATE / DELETE without WHERE | changes every row |
+| W7 | COMMIT inside a loop | slow, half-done work on failure |
+| W8 | SELECT ... INTO inside a loop | one query per row |
+| W9 | NOT IN (SELECT ...) | no rows when the subquery has a NULL |
+| W10 | dynamic SQL built with `\|\|` from input (`:P1_X`, `V()`, `p_` parameter) | SQL injection |
 
 Found a mistake the lint should catch? Open an issue or pull request on the repository this skill came from.
