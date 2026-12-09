@@ -108,6 +108,16 @@ Newest lessons are added at the end of their section.
   every other page keeps `'C'`. After installing, check the words in `apex_application_pages`. The value in the link
   is then untrusted input: check it in the database (here BSH_INVITE_STATUS), never trust it on the page.
 
+### L11 a classic report's default sort loses to a sort the user saved earlier
+- **Cause:** APEX remembers a classic report's sort per user as the preference `FSP<app>_P<page>_R<region>_SORT`
+  (e.g. `sort_1_asc`), saved when someone once sorted by a heading. A saved sort wins over the default sort. A Media
+  List / cards-style template has no headings, so the users cannot change it back.
+- **Fix:** when a generator sets or changes a classic report's default sort, check
+  `apex_workspace_preferences` (`preference_name like 'FSP<app>_P<page>_R<region>_SORT'`). If the report has no
+  sortable headings, add a Before Header PL/SQL process that runs
+  `apex_util.remove_preference('FSP' || :APP_ID || '_P<page>_R<region>_SORT', :APP_USER)`; with headings, tell
+  the user the saved sorts exist instead of removing them.
+
 ## Template for a new lesson
 
 ```
