@@ -118,6 +118,16 @@ Newest lessons are added at the end of their section.
   `apex_util.remove_preference('FSP' || :APP_ID || '_P<page>_R<region>_SORT', :APP_USER)`; with headings, tell
   the user the saved sorts exist instead of removing them.
 
+### L12 a page file that does not name its app can act on the app of an earlier import
+- **Cause:** the file was built from an export's `set_environment` (import_begin with `p_default_application_id`)
+  and had no `apex_application_install` calls. Most likely the session still held the earlier import's target, so
+  `remove_page (p_flow_id=>wwv_flow.g_flow_id ...)` did not remove this app's page, and its first region then
+  collided with itself.
+- **Fix:** every generated install file starts, before `import_begin`, with
+  `apex_application_install.clear_all; set_workspace_id(<ws>); set_application_id(<app>); set_schema('<SCHEMA>');
+  set_offset(0);` (section 2). This includes files made by wrapping an export's page file. Until a project's older
+  files have it, run each app's files in a worksheet of their own.
+
 ## Template for a new lesson
 
 ```
