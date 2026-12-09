@@ -126,7 +126,8 @@ l_mail := apex_mail.send(p_to => l_to, p_from => l_from, p_subj => l_subj,
 
 **Fix.** Give both bodies the same type: a CLOB variable, or `to_clob(...)` around the text.
 **Not flagged.** Both bodies text, or both CLOB; `to_clob(...)`; a concatenation with a CLOB variable in it (that is
-a CLOB); `''` (NULL, matches either); a body whose type the lint cannot tell (a function call).
+a CLOB); a bare `null` (matches either); a body whose type the lint cannot tell (a function call). `''` IS
+text: `p_body => ''` with a CLOB html body fails too (parse-checked on APEX 24.2).
 
 ## E0: an install script calls a missing file
 

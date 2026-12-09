@@ -283,8 +283,10 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
                     kinds[name] = 'clob'
                 elif not any(re.search(r'\w\s*\(', p) for p in parts):
                     kinds[name] = 'text'                    # literals and text variables only
-            elif value.startswith("'") and value != "''":
-                kinds[name] = 'text'                        # a literal: VARCHAR2 ('' is NULL and matches either)
+            elif value.startswith("'"):
+                # a literal is VARCHAR2, '' included: '' with a CLOB html body is PLS-00307 (parse-checked on
+                # 24.2, APP NOTIFY_API 8 Dec 2026); only a bare NULL matches either version
+                kinds[name] = 'text'
             elif re.fullmatch(r'\w+', value):
                 kind = var_kind(value)
                 if kind:

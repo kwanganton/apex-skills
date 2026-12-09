@@ -160,9 +160,15 @@ E6_CASES = [
     # text || a CLOB variable is a CLOB (APP MAIL_API, compiles)
     ("declare l_html clob; l_text clob; l_m number; begin l_m := apex_mail.send(p_to => 'a', p_from => 'b', "
      "p_body => l_text, p_body_html => '<div>' || l_html || '</div>'); end;", False),
-    # '' is NULL and matches either version (APP P_NOTIFY, VALID live)
+    # '' is text too: with a CLOB html body it is PLS-00307 (APP NOTIFY_API 21:46, 8 Dec 2026, parse-checked)
     ("declare v_message clob; v_send number; begin v_send := apex_mail.send(p_to => 'a', p_from => 'b', "
-     "p_body => '', p_body_html => v_icon || v_message || '<br>'); end;", False),
+     "p_body => '', p_body_html => v_icon || v_message || '<br>'); end;", True),
+    # '' with a text html body compiles (APP P_NOTIFY up to 8 Dec 2026, v_message varchar2)
+    ("declare v_message varchar2(4000); v_send number; begin v_send := apex_mail.send(p_to => 'a', "
+     "p_from => 'b', p_body => '', p_body_html => v_icon || v_message || '<br>'); end;", False),
+    # a bare NULL matches either version (parse-checked)
+    ("declare l_html clob; v_send number; begin v_send := apex_mail.send(p_to => 'a', p_from => 'b', "
+     "p_body => null, p_body_html => l_html); end;", False),
     # an unknown type (a function call) is left alone
     ("declare l_html clob; begin apex_mail.send(p_to => 'a', p_from => 'b', p_body_html => l_html, "
      "p_body => f(l_html)); end;", False),
