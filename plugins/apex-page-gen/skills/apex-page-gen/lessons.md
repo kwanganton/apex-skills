@@ -137,6 +137,14 @@ Newest lessons are added at the end of their section.
   Keep `'S'` / `'I'` for items no link sets. To find the cause of such errors, list the sessions where the error
   was the first view: `apex_workspace_activity_log` by `apex_session_id`.
 
+### L14 a static file replaced by an install script keeps its old URL, and browsers keep the old copy
+- **Cause:** the files folder version (v95) changes only when a file is uploaded in App Builder, not when an import
+  replaces one.
+- **Fix:** every reference to an app static file that install scripts replace carries a version stamp the same
+  script changes: `#APP_FILES#x.css?v=<STAMP>` in the theme style / page settings, and for a file loaded from
+  JavaScript the same stamp (e.g. read from the CSS link's `?v=`). After installing, check with
+  `fetch(url, {cache: 'no-store'})` in the page that the URL the page uses serves the new content.
+
 ## Template for a new lesson
 
 ```
