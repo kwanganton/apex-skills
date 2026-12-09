@@ -128,6 +128,15 @@ Newest lessons are added at the end of their section.
   set_offset(0);` (section 2). This includes files made by wrapping an export's page file. Until a project's older
   files have it, run each app's files in a worksheet of their own.
 
+### L13 an id item passed in links at session-level checksum breaks links in a new session
+- **Cause:** the item the links set (P52_ID) had `p_protection_level=>'S'` (Checksum Required - Session Level) on a
+  page with "Arguments Must Have Checksum". A link's checksum is then valid only in the session that made it.
+- **Fix:** an item that links set to open a record (the primary key of a form page) gets `'B'` (Checksum Required -
+  Application Level): links still cannot be altered by hand, but stay valid across sessions and users; the page's
+  authorization still decides who may open it. Use `'P'` (User Level) when a link must not work for another user.
+  Keep `'S'` / `'I'` for items no link sets. To find the cause of such errors, list the sessions where the error
+  was the first view: `apex_workspace_activity_log` by `apex_session_id`.
+
 ## Template for a new lesson
 
 ```
