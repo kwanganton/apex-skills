@@ -170,6 +170,13 @@ Newest lessons are added at the end of their section.
   Expressions in 24.2 (Oracle's strategic-planner sample, page 33). Check a new badge on live data: it must be
   missing on rows where it does not apply.
 
+### L17 a patch swap that replaces a block also removes the function defined in it
+- **Cause:** `swap(old, new)` with an `old` that spans a whole function, and a `new` that does not contain it again.
+- **Fix:** when a swap's `old` text holds a function definition, keep that definition in `new` (insert next to it
+  instead of replacing it). After building a page, run the script check: evaluate the page's global JavaScript with
+  stubs and confirm every `obj.method` that the global and onload code call is defined (the namespace object's keys);
+  then call the main paths (Register / submit) with stub `apex` and `$v`.
+
 ## Template for a new lesson
 
 ```
