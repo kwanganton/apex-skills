@@ -162,6 +162,14 @@ Newest lessons are added at the end of their section.
   (scalar subquery on the users table, `initcap` of the login as fallback). Stored data is not changed. Addresses,
   codes and acronyms stay as they are.
 
+### L16 a conditional badge written on every row and hidden by a CSS class
+- **Cause:** the badge depended on a CSS rule to disappear; when the class or the rule does not land, every row shows it.
+- **Fix:** write the badge only when it applies, with a template directive in the column's HTML Expression:
+  `#SEQUENCE_NO#{case CANCELLED_SEQUENCE/}{when Yes/}<span class="rg-badge rg-cancel">Cancelled</span>{endcase/}`
+  (or `{if FLAG/}...{endif/}` for a column that is empty when false). Directives work in classic report HTML
+  Expressions in 24.2 (Oracle's strategic-planner sample, page 33). Check a new badge on live data: it must be
+  missing on rows where it does not apply.
+
 ## Template for a new lesson
 
 ```
