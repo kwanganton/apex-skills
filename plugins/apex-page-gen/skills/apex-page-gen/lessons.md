@@ -55,10 +55,11 @@ Newest lessons are added at the end of their section.
   comments when blanking text values.
 
 ### G9 a map layer's value column that is not in the map region's query
-- **Cause:** the Farms heat map layer had its own query (location LOCAL) and `p_fill_value_column=>'TOTAL_FARMS'`.
-  APEX 24.2 builds the map region's own query with `min(<col>) over ()` / `max(<col>) over ()` for the value column
-  of **every** layer (the statement in the error: `min("TOTAL_OWNERS")over() ... min("TOTAL_FARMS")over()` over the
-  region's Farmers rows), so a column that only the layer's query has is an invalid identifier there.
+- **Cause:** a heat map layer with its own query (location LOCAL) had `p_fill_value_column=>'<COUNT_B>'`, a column
+  only its own query had. APEX 24.2 builds the map region's own query with `min(<col>) over ()` /
+  `max(<col>) over ()` for the value column of **every** layer (the statement in the error lists the region layer's
+  `<COUNT_A>` and the other layer's `<COUNT_B>`), so a column that only the layer's query has is an invalid
+  identifier there.
 - **Fix:** a layer's value column (heat map weight, colour spectrum value, extrusion) must also be a column of the map
   region's query: give the region query a column of that name, or leave the layer without a value column. Checked by
   pagecheck G9 (regions with a SQL query; a table or view source is not checked).

@@ -11,7 +11,7 @@
       "name": "apex-page-gen",
       "source": "./plugins/apex-page-gen",
       "description": "Build Oracle APEX pages with Python generators that write APEX 24.2 import files; pagecheck.py (import-structure check), a catalogue of real generator mistakes with their fixes, and build guides for native 24.2 features (workflows, approvals, search, automations ...) taken from Oracle's sample apps.",
-      "version": "1.0.10"
+      "version": "1.0.11"
     },
     {
       "name": "apex-lint",

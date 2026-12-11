@@ -28,8 +28,8 @@ Rules (each is a lesson in lessons.md):
       missing right parenthesis ("Ajax call returned server error ... for Search").
   G9  a map layer's value column (p_fill_value_column: heat map weight, colour or extrusion) that is not in the
       map region's own SQL query: APEX 24.2 adds min / max of every layer's value column to the region's query, so
-      the map fails with ORA-00904 "<COLUMN>": invalid identifier (APP app 106 page 225, 10 Dec 2026: TOTAL_FARMS of
-      a layer with its own query). A region that reads a table or view is not checked (its columns are not here).
+      the map fails with ORA-00904 "<COLUMN>": invalid identifier (seen 10 Dec 2026: the weight column of a heat map
+      layer with its own query). A region that reads a table or view is not checked (its columns are not here).
 """
 import re
 import sys

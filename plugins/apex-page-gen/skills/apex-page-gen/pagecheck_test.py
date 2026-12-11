@@ -48,7 +48,7 @@ def layer(name, extra):
             f",p_map_region_id=>wwv_flow_imp.id(3)\n,p_name=>'{name}'\n{extra});\n")
 
 
-MAP_PLUG = JOIN + "'select lat, lng, total_owners',\n'  from v'))\n,p_plug_source_type=>'NATIVE_MAP_REGION'\n"
+MAP_PLUG = JOIN + "'select lat, lng, total_count',\n'  from v'))\n,p_plug_source_type=>'NATIVE_MAP_REGION'\n"
 
 CASES = [
     # (name, file text, rules expected)
@@ -60,18 +60,18 @@ CASES = [
      {'G7'}),
     ('G9 value column of an own-query layer not in the region query',
      HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION
-     + layer('Farms', ",p_location=>'LOCAL'\n,p_layer_type=>'HEATMAP'\n,p_fill_value_column=>'TOTAL_FARMS'\n") + END,
+     + layer('Sites', ",p_location=>'LOCAL'\n,p_layer_type=>'HEATMAP'\n,p_fill_value_column=>'SITE_COUNT'\n") + END,
      {'G9'}),
     ('G9 not: value column in the region query',
      HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION
-     + layer('Farmers heat', ",p_location=>'REGION_SOURCE'\n,p_layer_type=>'HEATMAP'\n,p_fill_value_column=>'TOTAL_OWNERS'\n") + END,
+     + layer('Heat', ",p_location=>'REGION_SOURCE'\n,p_layer_type=>'HEATMAP'\n,p_fill_value_column=>'TOTAL_COUNT'\n") + END,
      set()),
     ('G9 not: region reads a table (columns unknown)',
      HEAD + page() + plug('Map', ",p_query_type=>'TABLE'\n,p_query_table=>'V'\n,p_plug_source_type=>'NATIVE_MAP_REGION'\n")
-     + MAP_REGION + layer('Farms', ",p_fill_value_column=>'TOTAL_FARMS'\n") + END,
+     + MAP_REGION + layer('Sites', ",p_fill_value_column=>'SITE_COUNT'\n") + END,
      set()),
     ('G9 not: layer without a value column',
-     HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION + layer('Farms', ",p_location=>'LOCAL'\n") + END,
+     HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION + layer('Sites', ",p_location=>'LOCAL'\n") + END,
      set()),
     ('G8 fetch first inside a filtered query',
      HEAD + page() + plug('A', JOIN + "'select r.id, st.s',\n'  from r outer apply (select s from t where t.r = r.id',\n"
