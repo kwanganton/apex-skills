@@ -416,6 +416,25 @@ loop fetch c bulk collect into l_rows limit 100; exit when c%notfound; process(l
 loop fetch c bulk collect into l_rows limit 100; exit when l_rows.count = 0; process(l_rows); end loop;  -- right
 ```
 
+## E21: a PL/SQL reserved word as a name
+
+**Why it fails.** PL/SQL reserved words (Oracle's "PL/SQL Reserved Words" list: SHARE, SIZE, START, DESC, MODE, TYPE,
+VIEW, OPTION, RESOURCE, INDEX ...) cannot name a function, procedure, cursor, type, parameter or variable:
+PLS-00103 "Encountered the symbol SHARE". In APEX region code that is only seen when the page draws.
+
+```sql
+function share (p_n in pls_integer) return varchar2 is ...    -- wrong: PLS-00103
+function pct_of (p_n in pls_integer) return varchar2 is ...   -- right
+procedure p (start in date) ...                               -- wrong
+procedure p (p_start in date) ...                             -- right
+```
+
+**Read:** the name after FUNCTION / PROCEDURE / CURSOR / TYPE / SUBTYPE where a declaration starts, and a parameter or
+variable name followed by a mode, CONSTANT or a data type. **Not flagged:** a column named TYPE in `where type in
+(...)`, `cast(x as date)`, `order by a desc`, a quoted name (`"SHARE"`). **Fix:** a prefixed name (`p_`, `l_`) or
+another word. In a generator, fix the source file it reads and regenerate.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

@@ -55,6 +55,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E18 an own exception named like a predefined one (G-5030): hides Oracle's
   E19 PRAGMA AUTONOMOUS_TRANSACTION changing data with no COMMIT / ROLLBACK in its unit: ORA-06519
   E20 EXIT WHEN c%NOTFOUND right after FETCH ... BULK COLLECT ... LIMIT (G-4120): the last batch is skipped
+  E21 a PL/SQL reserved word as a name (function share, procedure desc, a parameter or variable start): PLS-00103
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -551,6 +552,17 @@ PREDEFINED_EXCEPTIONS = ('no_data_found|too_many_rows|zero_divide|value_error|in
                          'cursor_already_open|invalid_cursor|login_denied|not_logged_on|program_error|storage_error|'
                          'timeout_on_resource|rowtype_mismatch|case_not_found|collection_is_null|subscript_beyond_count|'
                          'subscript_outside_limit|sys_invalid_rowid|self_is_null|access_into_null|no_data_needed')
+# PL/SQL reserved words (Oracle Database PL/SQL Language Reference, "PL/SQL Reserved Words"): never a name (E21)
+PLSQL_RESERVED = ('all|alter|and|any|as|asc|at|begin|between|by|case|check|clusters|cluster|colauth|columns|compress|'
+                  'connect|crash|create|cursor|decimal|declare|default|desc|distinct|drop|else|end|exception|'
+                  'exclusive|fetch|for|from|function|goto|grant|group|having|identified|if|in|index|indexes|insert|'
+                  'intersect|into|is|like|lock|minus|mode|nocompress|not|nowait|null|of|on|option|or|order|'
+                  'overlaps|procedure|public|resource|revoke|select|share|size|sql|start|subtype|tabauth|table|then|'
+                  'to|type|union|unique|update|values|view|views|when|where|with')
+# what follows a parameter or variable name in a declaration (E21): a mode, CONSTANT or a data type
+DECL_TYPE = (r'(?:in|out|constant|number|varchar2|varchar|char|nchar|nvarchar2|pls_integer|binary_integer|integer|int|'
+             r'simple_integer|natural|positive|date|timestamp|boolean|clob|blob|nclob|raw|rowid|xmltype|float|'
+             r'binary_double|binary_float|sys_refcursor|[a-z_][\w$#]*(?:\.[a-z_][\w$#]*)*\s*%\s*(?:row)?type)\b')
 # words that start a statement, not a declaration (W19 reads "name type;" lines in a declare section)
 NOT_A_DECLARATION = {'type', 'subtype', 'cursor', 'pragma', 'procedure', 'function', 'begin', 'end', 'raise', 'return',
                      'exit', 'goto', 'open', 'close', 'fetch', 'commit', 'rollback', 'savepoint', 'null', 'execute',
@@ -628,6 +640,29 @@ def check_guidelines(clean, where, line_of, raw=None):
                          clean, re.I):
         add(m.start(), 'E20', 'EXIT WHEN %NOTFOUND straight after a BULK COLLECT ... LIMIT fetch skips the last batch: '
                               'use EXIT WHEN <collection>.COUNT = 0, or test %NOTFOUND at the end of the loop')
+    # E21: a PL/SQL reserved word used as a name. Seen 11 Dec 2026 (an APEX region helper "function share (...)":
+    #      PLS-00103, the region would not draw). Read: the name after FUNCTION / PROCEDURE / CURSOR / TYPE /
+    #      SUBTYPE, and a parameter or variable name (after "(", ",", ";", IS / AS / DECLARE) followed by a mode,
+    #      CONSTANT or a data type. Quoted names ("SHARE") are blanked with the strings, so they are not read
+    for m in re.finditer(r'\b(?:function|procedure|cursor|subtype|type)\s+(' + PLSQL_RESERVED + r')\b(?!\s*(?:%|\.))',
+                         clean, re.I):
+        # only where a declaration starts (after ";", IS / AS / DECLARE / BEGIN, CREATE [OR REPLACE] ...), so a
+        # column named TYPE in "where type in (...)" is not read as "type IN"
+        prev = clean[:m.start()].rstrip()
+        if prev and not prev.endswith(';') and not re.search(
+                r'\b(?:is|as|declare|begin|create|replace|editionable|noneditionable|member|static|constructor|'
+                r'overriding|final|instantiable)$', prev, re.I):
+            continue
+        # "type ... is table of", "cursor ... is select": the keyword after the name is never the name itself
+        if not re.match(r'\s*(?:\(|\bis\b|\bas\b|\breturn\b|;)', clean[m.end():], re.I):
+            continue
+        add(m.start(1), 'E21', f'"{m.group(1).upper()}" is a PL/SQL reserved word and cannot be a name (PLS-00103): '
+                               'rename it (e.g. pct_of, l_share)')
+    for m in re.finditer(r'(?:[(,;]|\bis\b|\bas\b|\bdeclare\b)\s*(' + PLSQL_RESERVED + r')\s+' + DECL_TYPE
+                         + r'(?=\s*(?:\(|,|\)|;|:=|\bdefault\b|\bnot\b|\bnocopy\b|\bout\b|' + DECL_TYPE + r'))',
+                         clean, re.I):
+        add(m.start(1), 'E21', f'"{m.group(1).upper()}" is a PL/SQL reserved word and cannot be a parameter or '
+                               'variable name (PLS-00103): rename it (e.g. p_start, l_size)')
     # W11 (G-3195): LIKE with a literal that has no % or _ is an "=" that reads as a pattern search (a lost %?)
     for m in re.finditer(r"\blike\s+(?=')", clean, re.I):
         lit = re.match(r"'(?:[^']|'')*'", raw[m.end():])

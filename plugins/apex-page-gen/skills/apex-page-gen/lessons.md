@@ -177,6 +177,18 @@ Newest lessons are added at the end of their section.
   stubs and confirm every `obj.method` that the global and onload code call is defined (the namespace object's keys);
   then call the main paths (Register / submit) with stub `apex` and `$v`.
 
+### L18 a long inline dialog (popup) cut off on a phone
+- **Cause:** autoheight grows the dialog to its content; on a phone it is taller than the screen, and the page
+  behind a modal dialog does not scroll, so whatever is at the bottom is unreachable. A `tabindex` on the text box
+  also made the dialog focus it on open and scroll the top (logo) away.
+- **Fix:** for a popup with long content: no `js-dialog-autoheight`; when it opens (and on resize / orientationchange)
+  size it to the screen, `$r.dialog("option", {width: min(innerWidth-16, W), height: min(innerHeight-16, H),
+  position: {my:"center", at:"center", of: window}})`; make only the body scroll (`#id { overflow: hidden }`,
+  `.t-DialogRegion-wrap { height: 100%; display: flex; flex-direction: column }`, `.t-DialogRegion-bodyWrapperOut
+  { flex: 1 1 auto; min-height: 0; overflow-y: auto }`); put the must-see controls (tick box, button) in a footer
+  with `position: sticky; bottom: 0` and a background; no `tabindex` on the content; `scrollTop(0)` after opening.
+  Check it in a 375 x 812 viewport: the button's bottom must be inside the screen.
+
 ## Template for a new lesson
 
 ```
