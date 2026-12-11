@@ -155,6 +155,13 @@ Newest lessons are added at the end of their section.
   JavaScript the same stamp (e.g. read from the CSS link's `?v=`). After installing, check with
   `fetch(url, {cache: 'no-store'})` in the page that the URL the page uses serves the new content.
 
+### L15 names shown as typed (capitals, login names) instead of in proper case
+- **Cause:** the report query selected the name columns as stored.
+- **Fix:** in the query or view a page reads, a person's name is `initcap(regexp_replace(trim(x), ' {2,}', ' '))`
+  under the same alias (search, facets and sorting keep working); a login-name column shows the user's full name
+  (scalar subquery on the users table, `initcap` of the login as fallback). Stored data is not changed. Addresses,
+  codes and acronyms stay as they are.
+
 ## Template for a new lesson
 
 ```
