@@ -188,6 +188,11 @@ Newest lessons are added at the end of their section.
   { flex: 1 1 auto; min-height: 0; overflow-y: auto }`); put the must-see controls (tick box, button) in a footer
   with `position: sticky; bottom: 0` and a background; no `tabindex` on the content; `scrollTop(0)` after opening.
   Check it in a 375 x 812 viewport: the button's bottom must be inside the screen.
+  Read the screen size from `document.documentElement.clientWidth / clientHeight`, not `innerWidth / innerHeight`:
+  on a phone the dialog first opens at its template width (720), the page grows, and `innerWidth` grows with it, so
+  a popup that can be opened again (a "read the terms" button) came out wider each time and off screen (seen
+  11 Dec 2026 in a mock-up of `gen_page_00001_20261211_1704.py`, before handover). Test such a popup by opening it
+  three times.
 
 ## Template for a new lesson
 
