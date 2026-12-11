@@ -54,6 +54,15 @@ Newest lessons are added at the end of their section.
   header comment's apostrophe as a quote and skipped the whole file as "clean"; since 8 Dec 2026 it skips `--`
   comments when blanking text values.
 
+### G9 a map layer's value column that is not in the map region's query
+- **Cause:** the Farms heat map layer had its own query (location LOCAL) and `p_fill_value_column=>'TOTAL_FARMS'`.
+  APEX 24.2 builds the map region's own query with `min(<col>) over ()` / `max(<col>) over ()` for the value column
+  of **every** layer (the statement in the error: `min("TOTAL_OWNERS")over() ... min("TOTAL_FARMS")over()` over the
+  region's Farmers rows), so a column that only the layer's query has is an invalid identifier there.
+- **Fix:** a layer's value column (heat map weight, colour spectrum value, extrusion) must also be a column of the map
+  region's query: give the region query a column of that name, or leave the layer without a value column. Checked by
+  pagecheck G9 (regions with a SQL query; a table or view source is not checked).
+
 ## Rules to follow by hand
 
 ### L1 ids in an existing app are plain live numbers (no offset)

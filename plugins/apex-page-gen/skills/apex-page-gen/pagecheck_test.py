@@ -37,6 +37,19 @@ FS = ("wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(9)\n,p_plug_n
       ",p_filtered_region_id=>wwv_flow_imp.id(1)\n);\n")
 END = 'end;\n/\n'
 
+# G9: a map region (region id(1) with a SQL query), its map settings id(3), and a layer with a value column
+MAP_REGION = ("wwv_flow_imp_page.create_map_region(\n p_id=>wwv_flow_imp.id(3)\n,p_region_id=>wwv_flow_imp.id(1)\n"
+              ",p_height=>640\n);\n")
+
+
+def layer(name, extra):
+    """A map layer of map id(3) with extra parameter lines."""
+    return (f"wwv_flow_imp_page.create_map_region_layer(\n p_id=>wwv_flow_imp.id(4)\n"
+            f",p_map_region_id=>wwv_flow_imp.id(3)\n,p_name=>'{name}'\n{extra});\n")
+
+
+MAP_PLUG = JOIN + "'select lat, lng, total_owners',\n'  from v'))\n,p_plug_source_type=>'NATIVE_MAP_REGION'\n"
+
 CASES = [
     # (name, file text, rules expected)
     ('G7 apostrophe in a filtered query comment',
@@ -45,6 +58,21 @@ CASES = [
     ('G7 apostrophe in a one-line filtered query comment',
      HEAD + page() + plug('A', ",p_query_type=>'SQL'\n,p_plug_source=>'select id -- the view''s id'\n") + FS + END,
      {'G7'}),
+    ('G9 value column of an own-query layer not in the region query',
+     HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION
+     + layer('Farms', ",p_location=>'LOCAL'\n,p_layer_type=>'HEATMAP'\n,p_fill_value_column=>'TOTAL_FARMS'\n") + END,
+     {'G9'}),
+    ('G9 not: value column in the region query',
+     HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION
+     + layer('Farmers heat', ",p_location=>'REGION_SOURCE'\n,p_layer_type=>'HEATMAP'\n,p_fill_value_column=>'TOTAL_OWNERS'\n") + END,
+     set()),
+    ('G9 not: region reads a table (columns unknown)',
+     HEAD + page() + plug('Map', ",p_query_type=>'TABLE'\n,p_query_table=>'V'\n,p_plug_source_type=>'NATIVE_MAP_REGION'\n")
+     + MAP_REGION + layer('Farms', ",p_fill_value_column=>'TOTAL_FARMS'\n") + END,
+     set()),
+    ('G9 not: layer without a value column',
+     HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION + layer('Farms', ",p_location=>'LOCAL'\n") + END,
+     set()),
     ('G8 fetch first inside a filtered query',
      HEAD + page() + plug('A', JOIN + "'select r.id, st.s',\n'  from r outer apply (select s from t where t.r = r.id',\n"
                                "'  order by t.id desc fetch first 1 row only) st'))\n") + FS + END,

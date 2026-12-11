@@ -11,7 +11,7 @@ The skill gives Claude:
   install steps.
 - **`lessons.md`**: every generator mistake met on real installs (import failures, pages that would not open), each
   with the error you see, the cause and the fix.
-- **`pagecheck.py`**: a static check for the import-structure mistakes (rules G1-G6), with tests.
+- **`pagecheck.py`**: a static check for the import-structure mistakes (rules G1-G9), with tests.
 - **`features/`**: native APEX 24.2 features that hand-built apps often miss (workflows, approvals and the task
   inbox, search, automations, e-mail templates, data loads, background processing, actions menus, Combobox ...):
   when to suggest each one, what it replaces, and how to generate it, with calls taken from Oracle's 24.2 sample
@@ -53,6 +53,9 @@ python -I pagecheck_test.py                          # its tests
 | G4 | a region between an interactive report region and its worksheet | page will not open, ORA-01403 |
 | G5 | two pages with one alias | ORA-00001 at import |
 | G6 | create_page without remove_page | ORA-00001 when the page exists |
+| G7 | an apostrophe in a `--` comment of a query that a faceted search / smart filter filters (precaution) | a scan of the query can misread it |
+| G8 | `FETCH FIRST` (with its ORDER BY) inside a query that a faceted search / smart filter filters | ORA-00907 "for Search" |
+| G9 | a map layer's value column (`p_fill_value_column`) not in the map region's own query | ORA-00904 on the map |
 
 ## Contributing
 

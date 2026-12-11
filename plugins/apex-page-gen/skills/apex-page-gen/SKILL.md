@@ -1,6 +1,6 @@
 ---
 name: apex-page-gen
-description: Build Oracle APEX pages with Python generators that write APEX 24.2 import files (page_NNNNN_<timestamp>.sql, application shell, update scripts), plus pagecheck.py (import-structure check, rules G1-G6) and lessons.md (every generator mistake seen on a real install, with its fix). Use when creating or changing an APEX page, region, report, form, dialog, menu entry or shared component through a generator; when starting a generator for an app; when a generated page fails to import (PLS-00201 / PLS-00306 / PLS-00703 / ORA-00001 / ORA-02291) or fails to open after import (ORA-01403); and whenever a new kind of generator mistake turns up, to add it as a lesson.
+description: Build Oracle APEX pages with Python generators that write APEX 24.2 import files (page_NNNNN_<timestamp>.sql, application shell, update scripts), plus pagecheck.py (import-structure check, rules G1-G9) and lessons.md (every generator mistake seen on a real install, with its fix). Use when creating or changing an APEX page, region, report, form, dialog, menu entry or shared component through a generator; when starting a generator for an app; when a generated page fails to import (PLS-00201 / PLS-00306 / PLS-00703 / ORA-00001 / ORA-02291) or fails to open after import (ORA-01403); and whenever a new kind of generator mistake turns up, to add it as a lesson.
 ---
 
 # apex-page-gen: build APEX pages with a generator
@@ -165,6 +165,9 @@ in REPLACE mode (L2).
 | G4 | a region between an IR region and its worksheet | page will not open, ORA-01403 |
 | G5 | two pages with one alias | ORA-00001 at import |
 | G6 | create_page without remove_page | ORA-00001 when the page exists |
+| G7 | an apostrophe in a `--` comment of a query that a faceted search / smart filter filters (precaution) | a scan of the query can misread it |
+| G8 | `FETCH FIRST` (with its ORDER BY) inside a query that a faceted search / smart filter filters | ORA-00907 "for Search" |
+| G9 | a map layer's value column (`p_fill_value_column`) not in the map region's own query | ORA-00904 on the map |
 | L1 | `wwv_flow_imp.id()` expected to add an offset in a live app | replaced another app's component |
 | L2 | shared component created again without REPLACE / remove | ORA-00001 (lists, app items) |
 | L3 | page files patched by text edits (apostrophes) | import fails |

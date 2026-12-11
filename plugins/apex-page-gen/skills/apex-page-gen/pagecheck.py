@@ -26,6 +26,10 @@ Rules (each is a lesson in lessons.md):
   G8  FETCH FIRST / NEXT (with an ORDER BY) inside the query of a region that a faceted search or smart filter
       filters: the search takes the inner ORDER BY for the end of the query, cuts it there and fails with ORA-00907
       missing right parenthesis ("Ajax call returned server error ... for Search").
+  G9  a map layer's value column (p_fill_value_column: heat map weight, colour or extrusion) that is not in the
+      map region's own SQL query: APEX 24.2 adds min / max of every layer's value column to the region's query, so
+      the map fails with ORA-00904 "<COLUMN>": invalid identifier (APP app 106 page 225, 10 Dec 2026: TOTAL_FARMS of
+      a layer with its own query). A region that reads a table or view is not checked (its columns are not here).
 """
 import re
 import sys
@@ -181,6 +185,35 @@ def check_file(path, text):
                                              'or smart filter: write the lookup without it (e.g. where id = (select '
                                              'max(id) ...)), or the search cuts the query (ORA-00907)'))
         previous.append((proc, body, body_orig))
+    # G9: every map layer's value column must be in its map region's own SQL query (APEX adds min / max of each
+    # value column to that query). Map: layer -> p_map_region_id -> create_map_region p_region_id -> the region.
+    plugs, maps = {}, {}
+    for proc, body, start, body_orig in calls(text):
+        m = re.match(r"\s*p_id=>wwv_flow_imp\.id\((\d+)\)", body_orig)
+        if not m:
+            continue
+        if proc.endswith('create_page_plug'):
+            plugs[m.group(1)] = body_orig
+        elif proc.endswith('create_map_region'):
+            r = re.search(r"p_region_id=>wwv_flow_imp\.id\((\d+)\)", body_orig)
+            if r:
+                maps[m.group(1)] = r.group(1)
+    for proc, body, start, body_orig in calls(text):
+        if not proc.endswith('create_map_region_layer'):
+            continue
+        col = re.search(r"p_fill_value_column=>'(\w+)'", body_orig)
+        mid = re.search(r"p_map_region_id=>wwv_flow_imp\.id\((\d+)\)", body_orig)
+        if not col or not mid or maps.get(mid.group(1)) not in plugs:
+            continue
+        region = plugs[maps[mid.group(1)]]
+        if not re.search(r"p_query_type=>'SQL'", region):
+            continue                               # a table or view source: its columns cannot be checked here
+        src = re.search(r"p_plug_source=>(.*?)(?=\n,p_\w+=>|\Z)", region, re.S)
+        if src and not re.search(r'\b' + re.escape(col.group(1)) + r'\b', src.group(1), re.I):
+            comp = f'create_map_region_layer {name_of(body_orig)}'.strip()
+            findings.append(('G9', comp, f'value column {col.group(1)} is not in the map region query: APEX adds '
+                                         f'min / max of it to that query (ORA-00904); add the column there or drop '
+                                         f'p_fill_value_column'))
     # G6: a page file must remove the page before creating it (read in the code, not inside text values)
     plain = strings_blanked(text)
     if re.search(r'wwv_flow_imp_page\.create_page\s*\(', plain) and 'remove_page' not in plain:
