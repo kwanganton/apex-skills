@@ -365,5 +365,107 @@ for text_, want in E8_CASES:
         failed += 1
         print('FAIL E8', want, text_[:50], findings)
 CASES += E8_CASES
+# E15-E20, W11-W19 (10 Dec 2026, from the Trivadis guidelines that dbLinter checks; code inside BEGIN ... END)
+GUIDE_CASES = [
+    # E15 ROWNUM and ORDER BY in the same query level (G-3185)
+    ('E15', 'select a into x from t where rownum = 1 order by created desc;', True),
+    ('E15', 'for r in (select a from t where rownum <= 5 order by a) loop null; end loop;', True),
+    ('E15', 'select a into x from (select a from t order by created desc) where rownum = 1;', False),
+    ('E15', 'select a into x from t where rownum = 1;', False),
+    ('E15', 'select a, row_number() over (order by b) rn into x, y from t where rownum = 1;', False),
+    ('E15', 'select a into x from t order by a fetch first 1 rows only;', False),
+    # E16 comparison with '' (G-2330)
+    ("E16", "if l_name = '' then null; end if;", True),
+    ("E16", "select count(*) into n from t where a <> '';", True),
+    ("E16", "if '' = l_name then null; end if;", True),
+    ("E16", "l_name := '';", False),
+    ("E16", "f(p_a => '');", False),
+    ("E16", "update t set a = '' where id = 1;", False),
+    ("E16", "x := y = '' || z;", False),
+    ("E16", "if l_name = 'a' then null; end if;", False),
+    ("E16", "if l_name = 'it''s' then null; end if;", False),
+    # E17 GROUP BY with a number (G-3182)
+    ('E17', 'select a, count(*) into x, n from t group by 1;', True),
+    ('E17', 'select a, b, count(*) into x, y, n from t group by a, 2;', True),
+    ('E17', 'select a, count(*) into x, n from t group by a order by 1;', False),
+    ('E17', 'select a, count(*) into x, n from t group by a having count(*) > 1;', False),
+    ('E17', 'select substr(a, 1, 2), count(*) into x, n from t group by substr(a, 1, 2);', False),
+    # E18 own exception named like a predefined one (G-5030)
+    ('E18', 'declare no_data_found exception; begin null; end;', True),
+    ('E18', 'declare e_not_found exception; begin raise e_not_found; end;', False),
+    ('E18', 'select a into x from t; exception when no_data_found then null;', False),
+    # E19 autonomous transaction without COMMIT / ROLLBACK
+    ('E19', 'declare procedure log_it(m varchar2) is pragma autonomous_transaction; begin insert into l (m) values (m); '
+            'end log_it; begin log_it(1); end;', True),
+    ('E19', 'declare procedure log_it(m varchar2) is pragma autonomous_transaction; begin insert into l (m) values (m); '
+            'commit; end log_it; begin log_it(1); end;', False),
+    ('E19', 'declare function f return number is pragma autonomous_transaction; begin return 1; end f; begin null; end;',
+     False),
+    # E20 EXIT WHEN %NOTFOUND right after a BULK COLLECT LIMIT fetch (G-4120)
+    ('E20', 'open c; loop fetch c bulk collect into l_rows limit 100; exit when c%notfound; f(l_rows); end loop;', True),
+    ('E20', 'open c; loop fetch c bulk collect into l_rows limit 100; exit when l_rows.count = 0; f(l_rows); end loop;',
+     False),
+    ('E20', 'open c; loop fetch c into l_row; exit when c%notfound; f(l_row); end loop;', False),
+    # W11 LIKE without a wildcard (G-3195)
+    ("W11", "select count(*) into n from t where a like 'abc';", True),
+    ("W11", "select count(*) into n from t where a like 'abc%';", False),
+    ("W11", "select count(*) into n from t where a like 'a_c';", False),
+    ("W11", "select count(*) into n from t where a like '%' || :P1_X || '%';", False),
+    ("W11", "select count(*) into n from t where a like l_pattern;", False),
+    ("W11", "select count(*) into n from t where a like 'Consolidation ' || l_n || '%';", False),
+    # W12 a variable assigned to itself (G-2145)
+    ('W12', 'l_a := l_a;', True),
+    ('W12', ':new.a := :new.a;', True),
+    ('W12', 'l_a := l_b;', False),
+    ('W12', 'l_a := l_a + 1;', False),
+    ('W12', 'r.a := s.a;', False),
+    # W13 GOTO (G-4310)
+    ('W13', 'goto done; <<done>> null;', True),
+    ('W13', 'x := l_goto_count;', False),
+    # W14 NATURAL JOIN (G-3190)
+    ('W14', 'select a into x from t natural join u;', True),
+    ('W14', 'select a into x from t natural left outer join u;', True),
+    ('W14', 'select a into x from t join u using (id);', False),
+    # W15 FOR i IN t.FIRST .. t.LAST (G-4350)
+    ('W15', 'for i in l_tab.first .. l_tab.last loop null; end loop;', True),
+    ('W15', 'for i in 1 .. l_tab.count loop null; end loop;', False),
+    ('W15', 'for i in a.first .. b.last loop null; end loop;', False),
+    # W16 SQL% attribute read after another call (G-4140)
+    ('W16', "update t set a = 1 where id = 2; log_it('done'); if sql%rowcount = 0 then null; end if;", True),
+    ('W16', 'update t set a = 1 where id = 2; commit; n := sql%rowcount;', True),
+    ('W16', 'update t set a = 1 where id = 2; n := sql%rowcount; log_it(n);', False),
+    ('W16', 'update t set a = 1 where id = 2; if sql%rowcount = 0 then insert into t (id) values (2); end if;', False),
+    ('W16', 'update t set a = 1 where id = 2; n := sql%rowcount; f := sql%found;', False),
+    ('W16', 'if x then update t set a = 1 where id = 2; end if; n := sql%rowcount;', False),
+    # W17 RETURN NULL in a BOOLEAN function (G-7450)
+    ('W17', 'declare function ok(a number) return boolean is begin if a is null then return null; end if; '
+            'return a > 0; end ok; begin null; end;', True),
+    ('W17', 'declare function n(a number) return number is begin return null; end n; begin null; end;', False),
+    ('W17', 'declare function ok(a number) return boolean is begin return a > 0; end ok; begin null; end;', False),
+    # W18 the same condition twice in one IF / ELSIF chain (G-4250)
+    ("W18", "if a = 1 then x := 1; elsif a = 2 then x := 2; elsif a  =  1 then x := 3; end if;", True),
+    ("W18", "if a = 1 then x := 1; elsif a = 2 then x := 2; end if;", False),
+    ("W18", "if a = 'A' then x := 1; elsif a = 'B' then x := 2; end if;", False),
+    ("W18", "if a = 'A' then x := 1; elsif a = 'A' then x := 2; end if;", True),
+    ("W18", "if a = 1 then if b then null; end if; elsif b then null; end if;", False),
+    ("W18", "if a = 1 then null; end if; if a = 1 then null; end if;", False),
+    # W19 declared and never used (G-1030)
+    ('W19', 'declare l_unused number; l_used number; begin l_used := 1; end;', True),
+    ('W19', 'declare l_a t.a%type; begin select a into l_a from t; end;', False),
+    ('W19', 'declare e_bad exception; begin raise e_bad; end;', False),
+    ('W19', 'declare type t_tab is table of number; l_tab t_tab; begin l_tab := t_tab(); end;', False),
+    ('W19', 'declare cursor c is select a from t; r c%rowtype; begin open c; fetch c into r; close c; end;', False),
+    ('W19', 'declare l_x number; begin f(r.l_x); end;', True),
+    ('W19', "declare l_sql varchar2(99) := 'select 1 from dual'; begin execute immediate l_sql; end;", False),
+    # lint-ok silences a W rule for one statement
+    ('W11', "select count(*) into n from t where a like 'abc'; -- lint-ok W11: exact match meant\n", False),
+]
+for rule, code, want in GUIDE_CASES:
+    findings.clear()
+    check_plsql('begin ' + code + ' end;', 'test')
+    if any(f[2] == rule for f in findings) != want:
+        failed += 1
+        print('FAIL', rule, want, code, [f[2] for f in findings])
+CASES += GUIDE_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)

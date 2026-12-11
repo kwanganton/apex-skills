@@ -47,6 +47,21 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W9  NOT IN (SELECT ...): no rows at all when the subquery returns a NULL; NOT EXISTS
   W10 EXECUTE IMMEDIATE / OPEN ... FOR built with || from input (an APEX item, V(), a p_ parameter): SQL injection;
       binds (USING) for values, DBMS_ASSERT for names
+  From the Trivadis PL/SQL & SQL Coding Guidelines (Apache 2.0, the rule set dbLinter checks; bug rules only, our own
+  code, 10 Dec 2026):
+  E15 ROWNUM and ORDER BY in the same query level (G-3185): ROWNUM is taken before the sort
+  E16 comparison with '' (G-2330): '' is NULL, so never true
+  E17 GROUP BY with a number (G-3182): groups by the constant on 19c
+  E18 an own exception named like a predefined one (G-5030): hides Oracle's
+  E19 PRAGMA AUTONOMOUS_TRANSACTION changing data with no COMMIT / ROLLBACK in its unit: ORA-06519
+  E20 EXIT WHEN c%NOTFOUND right after FETCH ... BULK COLLECT ... LIMIT (G-4120): the last batch is skipped
+  W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
+  W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
+  W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
+  W16 SQL%ROWCOUNT / %FOUND read after another call or COMMIT, not right after the DML (G-4140)
+  W17 RETURN NULL in a BOOLEAN function (G-7450)         W18 the same condition twice in an IF / ELSIF chain (G-4250)
+  W19 a variable / constant / exception declared and never used (G-1030)
+  A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
   APEX page / component files: process code (p_process_sql_clob), PL/SQL dynamic content (p_plug_source of
@@ -508,6 +523,195 @@ def check_loop_and_dynamic_sql(clean, where, line_of, raw=None):
             add(pos, 'W10',
                              f'dynamic SQL built with || from input ({bad.group(0).strip()}): SQL injection risk. '
                              'Pass values as binds (USING), wrap names in DBMS_ASSERT')
+    check_guidelines(clean, where, line_of, raw)
+
+
+def query_levels(clean):
+    """Every query level of the code, as (position, text) with the brackets nested inside it blanked to spaces (same
+    length, so positions stay right): each bracket group, innermost first, then each ';' statement of the top level.
+    So "select * from (select a from t order by a) where rownum <= 5" gives the inner query (ORDER BY, no ROWNUM) and
+    the outer one (ROWNUM, no ORDER BY) as two levels. Used by E15 and E17."""
+    s, levels = clean, []
+    while True:
+        groups = list(re.finditer(r'\([^()]*\)', s))
+        if not groups:
+            break
+        for g in groups:
+            levels.append((g.start(), g.group(0)))
+        # blank the groups just read, so their parents become innermost in the next round
+        s = re.sub(r'\([^()]*\)', lambda g: ' ' * len(g.group(0)), s)
+    pos = 0
+    for part in s.split(';'):
+        levels.append((pos, part))
+        pos += len(part) + 1
+    return levels
+
+
+PREDEFINED_EXCEPTIONS = ('no_data_found|too_many_rows|zero_divide|value_error|invalid_number|dup_val_on_index|'
+                         'cursor_already_open|invalid_cursor|login_denied|not_logged_on|program_error|storage_error|'
+                         'timeout_on_resource|rowtype_mismatch|case_not_found|collection_is_null|subscript_beyond_count|'
+                         'subscript_outside_limit|sys_invalid_rowid|self_is_null|access_into_null|no_data_needed')
+# words that start a statement, not a declaration (W19 reads "name type;" lines in a declare section)
+NOT_A_DECLARATION = {'type', 'subtype', 'cursor', 'pragma', 'procedure', 'function', 'begin', 'end', 'raise', 'return',
+                     'exit', 'goto', 'open', 'close', 'fetch', 'commit', 'rollback', 'savepoint', 'null', 'execute',
+                     'pipe', 'continue', 'insert', 'update', 'delete', 'merge', 'select', 'with', 'if', 'for', 'while',
+                     'loop', 'case', 'declare', 'lock', 'set', 'forall', 'package', 'create', 'exception', 'when'}
+
+
+def check_guidelines(clean, where, line_of, raw=None):
+    """Rules E15-E20 and W11-W19 (10 Dec 2026). Each one is a guideline of the Trivadis PL/SQL & SQL
+    Coding Guidelines (Apache 2.0, the rule set dbLinter checks), named by its G- number; only the ones that catch real
+    bugs and that a pattern can check, our own wording and code. Called by check_loop_and_dynamic_sql.
+    Input: the code with strings and comments blanked (clean), the original code (raw: literals for W11, lint-ok
+    comments). Output: findings. A W finding that is meant is silenced by a "lint-ok W<n>: why" comment, as for W6."""
+    raw = raw if raw is not None else clean
+
+    def add(pos, rule, msg):
+        # a W rule is skipped when a "lint-ok <rule>" comment sits between the previous ';' and the end of this line
+        if rule.startswith('W'):
+            a = clean.rfind(';', 0, pos) + 1
+            b = raw.find('\n', pos)
+            if re.search(r'lint-ok\b[^\n]*\b' + rule + r'\b', raw[a:b if b >= 0 else len(raw)], re.I):
+                return
+        findings.append((where, line_of(pos), rule, msg))
+    levels = query_levels(clean)
+    # E15 (G-3185): ROWNUM and ORDER BY in the same query level. ROWNUM is given before the rows are sorted, so
+    #      "where rownum = 1 order by created desc" returns any one row, then sorts it: not the newest
+    for pos, text in levels:
+        if re.search(r'\bselect\b', text, re.I) and re.search(r'\border\s+by\b', text, re.I):
+            m = re.search(r'\brownum\b', text, re.I)
+            if m:
+                add(pos + m.start(), 'E15',
+                    'ROWNUM and ORDER BY in the same query: ROWNUM is taken before the sort, so the rows are not the '
+                    'first ones in that order. Use FETCH FIRST n ROWS ONLY, or sort in an inner query')
+    # E16 (G-2330): comparison with '' (an empty string is NULL in Oracle, so the comparison is never true).
+    #      In clean an empty literal stays '' and every other literal keeps its length ('abc' -> '   ').
+    #      Not ":= ''" (assignment), "=> ''" (named argument), "'' || x" (concatenation), or an UPDATE's SET list.
+    for m in re.finditer(r"(?<![:<>!=^~])(=|<>|!=|\^=|~=)\s*''(?!')(?!\s*\|\|)", clean):
+        if m.group(1) == '=' and in_set_list(clean, m.start()):
+            continue
+        add(m.start(), 'E16', f'comparison "{m.group(0)}" is never true: \'\' is NULL in Oracle. Use IS NULL / '
+                              'IS NOT NULL')
+    for m in re.finditer(r"(?<!')(?<!\|\|\s)''\s*(=|<>|!=|\^=|~=)(?!>)", clean):
+        if not re.search(r"\|\|\s*$", clean[:m.start()]):
+            add(m.start(), 'E16', 'comparison with \'\' is never true: \'\' is NULL in Oracle. Use IS NULL / '
+                                  'IS NOT NULL')
+    # E17 (G-3182): GROUP BY with a number ("group by 1"): Oracle 19c groups by the constant 1, not by the first
+    #      column, so every row falls in one group (or ORA-00979 when the select list has other columns)
+    for pos, text in levels:
+        m = re.search(r'\bgroup\s+by\b(.*?)(?=\bhaving\b|\border\b|\bunion\b|\bintersect\b|\bminus\b|$)', text,
+                      re.I | re.S)
+        if m and any(re.fullmatch(r'\s*\d+\s*', item) for item in m.group(1).split(',')):
+            add(pos + m.start(), 'E17', 'GROUP BY with a number groups by that constant, not by the column in that '
+                                        'place (ORA-00979 or one group): name the columns or expressions')
+    # E18 (G-5030): a user exception named like a predefined one ("no_data_found exception;") hides the real one:
+    #      a WHEN NO_DATA_FOUND handler in that scope then never catches Oracle's
+    for m in re.finditer(r'(?<![\w.$#])(' + PREDEFINED_EXCEPTIONS + r')\s+exception\s*;', clean, re.I):
+        add(m.start(), 'E18', f'{m.group(1).upper()} declared as your own exception: it hides Oracle\'s, so its '
+                              'handlers stop catching the real error. Give it its own name (e_...)')
+    # E19: PRAGMA AUTONOMOUS_TRANSACTION with no COMMIT / ROLLBACK in its unit: ORA-06519 when it ends with changes
+    #      open. The unit: from the pragma to the END of the procedure / function declared last before it (or to the
+    #      end of the code, for a trigger or block)
+    for m in re.finditer(r'\bpragma\s+autonomous_transaction\b', clean, re.I):
+        owner = list(re.finditer(r'\b(?:procedure|function)\s+(\w+)', clean[:m.start()], re.I))
+        end = None
+        if owner:
+            end = re.search(r'\bend\s+' + re.escape(owner[-1].group(1)) + r'\s*;', clean[m.end():], re.I)
+        unit = clean[m.end():m.end() + end.end()] if end else clean[m.end():]
+        if (re.search(r'\b(insert|update|delete|merge)\b', unit, re.I)
+                and not re.search(r'\b(commit|rollback)\b', unit, re.I)):
+            add(m.start(), 'E19', 'autonomous transaction that changes data without COMMIT / ROLLBACK: ORA-06519 '
+                                  'when it returns. Commit (or roll back) before every exit')
+    # E20 (G-4120): EXIT WHEN c%NOTFOUND right after FETCH ... BULK COLLECT ... LIMIT: the last, short batch sets
+    #      %NOTFOUND, so its rows are never processed. Exit at the end of the loop, or EXIT WHEN l_rows.COUNT = 0
+    for m in re.finditer(r'\bfetch\s+\w+\s+bulk\s+collect\s+into\b[^;]*\blimit\b[^;]*;\s*exit\s+when\s+\w+\s*%\s*notfound',
+                         clean, re.I):
+        add(m.start(), 'E20', 'EXIT WHEN %NOTFOUND straight after a BULK COLLECT ... LIMIT fetch skips the last batch: '
+                              'use EXIT WHEN <collection>.COUNT = 0, or test %NOTFOUND at the end of the loop')
+    # W11 (G-3195): LIKE with a literal that has no % or _ is an "=" that reads as a pattern search (a lost %?)
+    for m in re.finditer(r"\blike\s+(?=')", clean, re.I):
+        lit = re.match(r"'(?:[^']|'')*'", raw[m.end():])
+        # a literal followed by || is only the start of the pattern ('a' || :P1_X || '%'): not read
+        if lit and not re.search(r'[%_]', lit.group(0)) and not re.match(r'\s*\|\|', raw[m.end() + lit.end():]):
+            add(m.start(), 'W11', f'LIKE {lit.group(0)[:30]} has no wildcard: a missing %? (or use =)')
+    # W12 (G-2145): a variable assigned to itself ("x := x;") does nothing: a typo for another name?
+    for m in re.finditer(r'(?<![\w.$#])(:?[a-z_][\w$#]*(?:\.[a-z_][\w$#]*)*)\s*:=\s*(:?[a-z_][\w$#]*(?:\.[a-z_][\w$#]*)*)'
+                         r'\s*;', clean, re.I):
+        if m.group(1).lower() == m.group(2).lower():
+            add(m.start(), 'W12', f'"{m.group(0)}" assigns a variable to itself (does nothing): a typo?')
+    # W13 (G-4310): GOTO
+    for m in re.finditer(r'\bgoto\s+\w+', clean, re.I):
+        add(m.start(), 'W13', 'GOTO: use a loop with EXIT / CONTINUE, or a procedure')
+    # W14 (G-3190): NATURAL JOIN joins on every column with the same name: adding a column (e.g. CREATED_BY) to
+    #      both tables silently changes the result
+    for m in re.finditer(r'\bnatural\s+(?:(?:left|right|full|inner)\s+)?(?:outer\s+)?join\b', clean, re.I):
+        add(m.start(), 'W14', 'NATURAL JOIN: name the join columns (JOIN ... ON / USING)')
+    # W15 (G-4350): FOR i IN t.FIRST .. t.LAST fails with ORA-06502 when the collection is empty (FIRST is NULL)
+    for m in re.finditer(r'\bin\s+(?:reverse\s+)?([\w$#.]+)\.first\s*\.\.\s*\1\.last\b', clean, re.I):
+        add(m.start(), 'W15', f'FOR ... IN {m.group(1)}.FIRST .. {m.group(1)}.LAST fails (ORA-06502) on an empty '
+                              f'collection: use 1 .. {m.group(1)}.COUNT for a dense one')
+    # W16 (G-4140): SQL%ROWCOUNT / %FOUND / %NOTFOUND read after another call or COMMIT, not right after the DML:
+    #      the call may run SQL of its own and COMMIT resets them, so the value is not the DML's
+    for m in re.finditer(r'\bsql\s*%\s*(rowcount|found|notfound|bulk_rowcount)\b', clean, re.I):
+        st = statement_start(clean, m.start())
+        prev_end = clean.rfind(';', 0, st)
+        if prev_end < 0:
+            continue
+        prev = clean[statement_start(clean, prev_end):prev_end].strip()
+        word = re.match(r'(\w+)', prev)
+        if not word or ':=' in prev or re.search(r'\bsql\s*%', prev, re.I):
+            continue                                        # an assignment, or another read of the same attribute
+        if word.group(1).lower() in ('commit', 'rollback') or (
+                word.group(1).lower() not in NOT_A_DECLARATION | {'forall', 'execute', 'fetch', 'open'}
+                and re.fullmatch(r'[\w$#.]+\s*(\(.*\))?', prev, re.S)):
+            add(m.start(), 'W16', f'SQL%{m.group(1).upper()} read after "{prev[:30]}" instead of right after the DML: '
+                                  'save it in a variable straight after the DML')
+    # W17 (G-7450): RETURN NULL in a BOOLEAN function (callers test TRUE / FALSE; NULL is neither, so IF NOT f(...)
+    #      does not run either branch as meant)
+    for f in re.finditer(r'\bfunction\s+(\w+)\b[^;]*?\breturn\s+boolean\s+(?:is|as)\b', clean, re.I):
+        end = re.search(r'\bend\s+' + re.escape(f.group(1)) + r'\s*;', clean[f.end():], re.I)
+        body = clean[f.end():f.end() + end.end()] if end else clean[f.end():]
+        for r in re.finditer(r'\breturn\s+null\s*;', body, re.I):
+            add(f.end() + r.start(), 'W17', f'BOOLEAN function {f.group(1).upper()} returns NULL: return TRUE or '
+                                            'FALSE (NULL is neither, so IF / IF NOT both skip)')
+    # W18 (G-4250): the same condition twice in one IF / ELSIF chain: the second branch never runs
+    chains = []                                             # one entry per open IF: [conditions, pending start]
+    for m in re.finditer(r'\bend\s+if\b|\belsif\b|\bif\b|\bthen\b', clean, re.I):
+        tok = m.group(0).lower()
+        if tok.startswith('end'):
+            if chains:
+                chains.pop()
+        elif tok == 'if':
+            chains.append([[], m.end()])
+        elif tok == 'elsif':
+            if chains:
+                chains[-1][1] = m.end()
+        elif chains and chains[-1][1] is not None:          # the THEN that closes an IF / ELSIF condition
+            # compared in the original code (raw: same positions), so 'A' and 'B' differ; clean blanks both
+            cond = ' '.join(raw[chains[-1][1]:m.start()].split()).lower()
+            if cond in chains[-1][0]:
+                add(m.start(), 'W18', f'condition "{cond[:40]}" appears twice in one IF / ELSIF chain: the second '
+                                      'branch never runs')
+            chains[-1][0].append(cond)
+            chains[-1][1] = None
+    # W19 (G-1030): a variable, constant or exception declared and never used: dead code, or a typo in the name
+    #      that is used. Read from each declare section (DECLARE, or a procedure / function header's IS / AS, up to
+    #      BEGIN); a name counts as used when it appears anywhere else in the code (not as r.name, a record field)
+    for sec in re.finditer(r'\bdeclare\b|\b(?:procedure|function)\s+\w+[^;]*?\b(?:is|as)\b', clean, re.I):
+        begin = re.search(r'\bbegin\b', clean[sec.end():], re.I)
+        if not begin:
+            continue
+        body = clean[sec.end():sec.end() + begin.start()]
+        off = sec.end()
+        for item in re.finditer(r'[^;]+;', body):
+            d = re.match(r'\s*([a-z][\w$#]*)\s+(?:constant\s+)?([a-z][\w$#.]*(?:%(?:row)?type)?|exception)\b',
+                         item.group(0), re.I)
+            if not d or d.group(1).lower() in NOT_A_DECLARATION or d.group(2).lower() in ('is', 'as'):
+                continue
+            name = d.group(1)
+            if len(re.findall(r'(?<![\w.$#%])' + re.escape(name) + r'(?![\w$#])', clean, re.I)) == 1:
+                add(off + item.start() + d.start(1), 'W19',
+                    f'{name} is declared but never used: remove it (or a typo in the name that is used?)')
 
 
 def lint_object_file(path, text):

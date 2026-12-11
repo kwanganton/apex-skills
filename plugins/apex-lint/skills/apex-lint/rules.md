@@ -354,6 +354,113 @@ APEX item or bind (`:P1_X`), `V('...')` / `NV('...')`, `APEX_UTIL.GET_SESSION_ST
 **Not flagged.** Operands wrapped in DBMS_ASSERT; dictionary values (`r.table_name`); a `p_` parameter of a helper
 inside an anonymous block (an install script's local procedure, fed literals).
 
+## E15-E20, W11-W19: the Trivadis guidelines (10 Dec 2026)
+
+Added 10 Dec 2026, when the question was whether to bring in dbLinter and utPLSQL. dbLinter checks the Trivadis PL/SQL & SQL Coding Guidelines (Apache 2.0). Of its 124
+guidelines, these are the ones that catch a real bug and that a pattern can check; each names its G- number. Our own
+wording and code. Already covered before: G-2150 (E7), G-2320 (W4), G-3110 (W3), G-3310 (W7), G-9010 (W2),
+G-1020 / G-7120 (E2), G-4220 / G-4240 in PL/SQL (E1), G-1080 in SQL (E10). Left out: style and naming guidelines, and
+the ones that need a parser (OUT parameter never set, cursor never closed, unused parameter). utPLSQL is not a lint
+rule: it runs tests in the database, so it is a separate step if it is ever installed.
+
+## E15: ROWNUM and ORDER BY in the same query (G-3185)
+
+**Why it fails.** ROWNUM is given to rows as they are read, before ORDER BY sorts them. `where rownum = 1 order by
+created desc` returns any one row, then sorts that one row: not the newest. No error, just the wrong row.
+
+```sql
+select id into l_id from orders where rownum = 1 order by created desc;            -- wrong
+select id into l_id from orders order by created desc fetch first 1 rows only;     -- right
+select id into l_id from (select id from orders order by created desc) where rownum = 1;  -- right
+```
+
+**Not flagged.** ROWNUM in an outer query over a sorted inner query; `row_number() over (order by ...)`.
+
+## E16: comparison with '' (G-2330)
+
+**Why it fails.** In Oracle an empty string is NULL, so `x = ''`, `x <> ''` and `x != ''` are never true (like E7).
+
+```sql
+if l_name = '' then ...        -- wrong: never runs
+if l_name is null then ...     -- right
+```
+
+**Not flagged.** `x := ''` (assignment), `p => ''` (named argument), `'' || x`, `set a = ''` in an UPDATE.
+
+## E17: GROUP BY with a number (G-3182)
+
+**Why it fails.** On 19c, `group by 1` groups by the constant 1, not by the first column: ORA-00979 when the select
+list has other columns, or every row in one group.
+**Fix.** Name the column or expression. (ORDER BY 1 is fine: ORDER BY does take positions.)
+
+## E18: an own exception named like a predefined one (G-5030)
+
+**Why it fails.** `no_data_found exception;` declares a new exception that hides Oracle's: in that scope `when
+no_data_found` catches only the new one, so the real "no data found" error goes past the handler.
+**Fix.** Name it `e_...`.
+
+## E19: autonomous transaction without COMMIT / ROLLBACK
+
+**Why it fails.** A unit with `pragma autonomous_transaction` that changes data must commit or roll back before it
+returns: ORA-06519 "active autonomous transaction detected and rolled back".
+**Flagged.** The pragma's procedure / function (or trigger, block) has INSERT / UPDATE / DELETE / MERGE but no COMMIT or
+ROLLBACK. **Not flagged.** An autonomous function that only reads.
+
+## E20: EXIT WHEN %NOTFOUND straight after a BULK COLLECT ... LIMIT fetch (G-4120)
+
+**Why it fails.** The last fetch returns fewer rows than the limit and sets %NOTFOUND, so the loop exits before those
+rows are processed: the last batch is lost, no error.
+
+```sql
+loop fetch c bulk collect into l_rows limit 100; exit when c%notfound; process(l_rows); end loop;        -- wrong
+loop fetch c bulk collect into l_rows limit 100; exit when l_rows.count = 0; process(l_rows); end loop;  -- right
+```
+
+## W11: LIKE without a wildcard (G-3195)
+
+`a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||
+'%'`), a variable or item as the pattern. If an exact match is meant, use `=`.
+
+## W12: a variable assigned to itself (G-2145)
+
+`l_total := l_total;` does nothing: usually a typo for another name (`l_total := l_subtotal;`).
+
+## W13: GOTO (G-4310)
+
+Use a loop with EXIT / CONTINUE, or a procedure.
+
+## W14: NATURAL JOIN (G-3190)
+
+It joins on every column with the same name in both tables, so adding e.g. CREATED_BY to both changes the result.
+Use `JOIN ... ON` or `USING (col)`.
+
+## W15: FOR i IN t.FIRST .. t.LAST (G-4350)
+
+On an empty collection FIRST and LAST are NULL, and a FOR loop with a NULL bound raises ORA-06502. For a dense
+collection use `1 .. t.count` (an empty one runs zero times); for a sparse one, a WHILE loop with `t.next(i)`.
+
+## W16: SQL%ROWCOUNT read after another call (G-4140)
+
+SQL% attributes describe the last SQL statement run in the session. A call between the DML and the read (a logger, a
+helper) may run SQL of its own, and COMMIT resets them, so `if sql%rowcount = 0` reads the wrong statement.
+**Fix.** `l_n := sql%rowcount;` straight after the DML. **Not flagged:** a read right after the DML, after an
+assignment, after `end if` / `end loop`, or after another read.
+
+## W17: RETURN NULL in a BOOLEAN function (G-7450)
+
+Callers write `if f(x) then` / `if not f(x) then`; NULL is neither true nor false, so both skip. Return TRUE or FALSE.
+
+## W18: the same condition twice in one IF / ELSIF chain (G-4250)
+
+The second branch can never run: a copied branch whose condition was not changed. Compared on the original code, so
+`a = 'A'` and `a = 'B'` differ. Nested IFs are separate chains.
+
+## W19: declared and never used (G-1030)
+
+A variable, constant or exception in a declare section whose name appears nowhere else in the code: dead code from a
+copy, or a typo in the name that is used. Remove it. (A name that appears only in a comment, e.g. commented-out code,
+counts as unused.)
+
 ---
 
 ## Template for a new rule

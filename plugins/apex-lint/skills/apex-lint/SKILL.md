@@ -1,6 +1,6 @@
 ---
 name: apex-lint
-description: A static check for Oracle SQL / PL/SQL and APEX code (plsql_lint.py) and the catalogue of mistakes it catches (E1 NVL2/DECODE in PL/SQL, E2 END label, E3 private function in SQL, E4 text in double quotes, E5 subquery in a PL/SQL expression, E6 APEX_MAIL.SEND text and CLOB bodies, E7 comparison with NULL, E8 COMMIT in a trigger, E9 RAISE_APPLICATION_ERROR number, E10 a column compared with itself, E11 quotes in an XMLTABLE PATH, W1 WHEN OTHERS THEN NULL, W2 TO_DATE without a mask, W3 INSERT without columns, W4 VARCHAR, W5 code after RETURN, W6 UPDATE/DELETE without WHERE, W7 COMMIT in a loop, W8 SELECT INTO in a loop, W9 NOT IN subquery, W10 dynamic SQL built from input). Use before handing over or committing any .sql / PL/SQL script, APEX page or component file, or generator output; when an APEX page fails with "Error processing condition" or "Error during rendering of region", or code fails with PLS- / ORA- compile errors; and whenever a new kind of SQL / PL/SQL mistake turns up, to add it as a rule.
+description: A static check for Oracle SQL / PL/SQL and APEX code (plsql_lint.py) and the catalogue of mistakes it catches (E1 NVL2/DECODE in PL/SQL, E2 END label, E3 private function in SQL, E4 text in double quotes, E5 subquery in a PL/SQL expression, E6 APEX_MAIL.SEND text and CLOB bodies, E7 comparison with NULL, E8 COMMIT in a trigger, E9 RAISE_APPLICATION_ERROR number, E10 a column compared with itself, E11 quotes in an XMLTABLE PATH, E15 ROWNUM with ORDER BY, E16 comparison with '', E17 GROUP BY a number, E18 own exception named like a predefined one, E19 autonomous transaction without COMMIT, E20 EXIT WHEN %NOTFOUND after BULK COLLECT LIMIT, W1 WHEN OTHERS THEN NULL, W2 TO_DATE without a mask, W3 INSERT without columns, W4 VARCHAR, W5 code after RETURN, W6 UPDATE/DELETE without WHERE, W7 COMMIT in a loop, W8 SELECT INTO in a loop, W9 NOT IN subquery, W10 dynamic SQL built from input, W11 LIKE without wildcard, W12 self-assignment, W13 GOTO, W14 NATURAL JOIN, W15 FIRST..LAST loop, W16 SQL%ROWCOUNT read late, W17 RETURN NULL in a BOOLEAN function, W18 repeated IF condition, W19 unused variable). Use before handing over or committing any .sql / PL/SQL script, APEX page or component file, or generator output; when an APEX page fails with "Error processing condition" or "Error during rendering of region", or code fails with PLS- / ORA- compile errors; and whenever a new kind of SQL / PL/SQL mistake turns up, to add it as a rule.
 ---
 
 # apex-lint: catch the PL/SQL mistakes before they reach a page
@@ -88,6 +88,12 @@ python -I <this skill's folder>/plsql_lint.py <files or folders>
 | E9 | RAISE_APPLICATION_ERROR outside -20000..-20999 | ORA-21000 |
 | E10 | a column compared with itself (`where id = id`) | every row matches |
 | E11 | doubled single quotes in an XMLTABLE PATH (`path '*[local-name()=''a'']'`) | ORA-00907 |
+| E15 | ROWNUM and ORDER BY in the same query (G-3185) | wrong rows, no error |
+| E16 | comparison with `''` (`x = ''`): `''` is NULL (G-2330) | never true, no error |
+| E17 | GROUP BY with a number (`group by 1`) (G-3182) | ORA-00979 or one group |
+| E18 | own exception named like a predefined one (`no_data_found exception;`) (G-5030) | handlers miss the real error |
+| E19 | autonomous transaction that changes data without COMMIT / ROLLBACK | ORA-06519 |
+| E20 | `EXIT WHEN c%NOTFOUND` right after `FETCH ... BULK COLLECT ... LIMIT` (G-4120) | last batch skipped |
 | W1 | `WHEN OTHERS THEN NULL` | hides every error |
 | W2 | TO_DATE / TO_TIMESTAMP without a format mask | ORA-01861 on another session |
 | W3 | INSERT ... VALUES without a column list | breaks when a column is added |
@@ -98,5 +104,14 @@ python -I <this skill's folder>/plsql_lint.py <files or folders>
 | W8 | SELECT ... INTO inside a loop | one query per row |
 | W9 | NOT IN (SELECT ...) | no rows when the subquery has a NULL |
 | W10 | dynamic SQL built with `\|\|` from input (`:P1_X`, `V()`, `p_` parameter) | SQL injection |
+| W11 | LIKE with a literal that has no `%` or `_` (G-3195) | a lost wildcard? |
+| W12 | a variable assigned to itself (`x := x;`) (G-2145) | does nothing |
+| W13 | GOTO (G-4310) | hard to follow |
+| W14 | NATURAL JOIN (G-3190) | result changes when a column is added |
+| W15 | `FOR i IN t.FIRST .. t.LAST` (G-4350) | ORA-06502 on an empty collection |
+| W16 | `SQL%ROWCOUNT` / `%FOUND` read after a call or COMMIT, not right after the DML (G-4140) | wrong count |
+| W17 | `RETURN NULL` in a BOOLEAN function (G-7450) | IF and IF NOT both skip |
+| W18 | the same condition twice in one IF / ELSIF chain (G-4250) | second branch never runs |
+| W19 | a variable, constant or exception declared and never used (G-1030) | dead code or a typo |
 
 Found a mistake the lint should catch? Open an issue or pull request on the repository this skill came from.
