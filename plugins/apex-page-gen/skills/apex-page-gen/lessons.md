@@ -133,9 +133,12 @@ Newest lessons are added at the end of their section.
   and had no `apex_application_install` calls. Most likely the session still held the earlier import's target, so
   `remove_page (p_flow_id=>wwv_flow.g_flow_id ...)` did not remove this app's page, and its first region then
   collided with itself.
+- **Check before wrapping an export:** compare a few of its region ids with `apex_application_page_regions` (live =
+  file means offset 0). After an install, every import should print "ID offset during import: 0".
 - **Fix:** every generated install file starts, before `import_begin`, with
   `apex_application_install.clear_all; set_workspace_id(<ws>); set_application_id(<app>); set_schema('<SCHEMA>');
-  set_offset(0);` (section 2). This includes files made by wrapping an export's page file. Until a project's older
+  set_offset(0);` (section 2), and passes `p_default_id_offset=>0` to `import_begin` and every `component_begin`
+  (an export's page file carries its own). This includes files made by wrapping an export's page file. Until a project's older
   files have it, run each app's files in a worksheet of their own.
 
 ### L13 an id item passed in links at session-level checksum breaks links in a new session
