@@ -56,6 +56,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E19 PRAGMA AUTONOMOUS_TRANSACTION changing data with no COMMIT / ROLLBACK in its unit: ORA-06519
   E20 EXIT WHEN c%NOTFOUND right after FETCH ... BULK COLLECT ... LIMIT (G-4120): the last batch is skipped
   E21 a PL/SQL reserved word as a name (function share, procedure desc, a parameter or variable start): PLS-00103
+  E22 UNISTR() unwrapped in a CASE / NVL / COALESCE / DECODE with plain text: ORA-12704 character set mismatch
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -663,6 +664,43 @@ def check_guidelines(clean, where, line_of, raw=None):
                          clean, re.I):
         add(m.start(1), 'E21', f'"{m.group(1).upper()}" is a PL/SQL reserved word and cannot be a parameter or '
                                'variable name (PLS-00103): rename it (e.g. p_start, l_size)')
+    # E22: UNISTR() gives national-character text (NVARCHAR2). Inside a CASE, or as an argument of NVL / NVL2 /
+    #      COALESCE / DECODE / GREATEST / LEAST next to plain text ('Pending'), the branches have different
+    #      character sets: ORA-12704 character set mismatch. Seen 12 Dec 2026 (APP gr_transcript_views_20261212_0651.sql:
+    #      case when ... then 'Pending' else unistr('\200B') || ... end). Fix: to_char(unistr(...)). Read: each
+    #      unistr( not wrapped in TO_CHAR / TO_CLOB / CAST, with an open CASE before it in the same statement or an
+    #      enclosing bracket of one of those functions
+    for m in re.finditer(r'\bunistr\s*\(', clean, re.I):
+        if re.search(r'\b(?:to_char|to_clob|cast)\s*\(\s*$', clean[:m.start()], re.I):
+            continue
+        seg_start = clean.rfind(';', 0, m.start()) + 1
+        seg = clean[seg_start:m.start()]
+        # an open CASE: walk back over CASE / END pairs
+        depth, in_case = 0, False
+        for t in reversed(re.findall(r'\b(case|end)\b', seg, re.I)):
+            if t.lower() == 'end':
+                depth += 1
+            elif depth:
+                depth -= 1
+            else:
+                in_case = True
+                break
+        # an enclosing NVL / COALESCE / DECODE ... bracket
+        in_fn, level = False, 0
+        for i in range(len(seg) - 1, -1, -1):
+            ch = seg[i]
+            if ch == ')':
+                level += 1
+            elif ch == '(':
+                if level:
+                    level -= 1
+                    continue
+                if re.search(r'\b(?:nvl|nvl2|coalesce|decode|greatest|least)\s*$', seg[:i], re.I):
+                    in_fn = True
+                    break
+        if in_case or in_fn:
+            add(m.start(), 'E22', 'UNISTR() returns NVARCHAR2: next to plain text in a CASE / NVL / COALESCE / DECODE it '
+                                  'fails with ORA-12704 character set mismatch. Wrap it: to_char(unistr(...))')
     # W11 (G-3195): LIKE with a literal that has no % or _ is an "=" that reads as a pattern search (a lost %?)
     for m in re.finditer(r"\blike\s+(?=')", clean, re.I):
         lit = re.match(r"'(?:[^']|'')*'", raw[m.end():])
@@ -775,6 +813,12 @@ def lint_object_file(path, text):
         if body and body.group(1).lower() in public:
             private = {n.lower() for n in re.findall(r'\bfunction\s+(\w+)', unit, re.I)} - public[body.group(1).lower()]
         check_plsql(unit, str(path), lambda p, base=base: line_at(base + p), private)
+    # views (12 Dec 2026): a CREATE VIEW up to its ';' at a line end is SQL, so only the SQL rules can find something
+    # in it (e.g. E22, ORA-12704 in a view's CASE); before, views were never read
+    for m in re.finditer(r'(?im)^[ \t]*create\s+(?:or\s+replace\s+)?(?:(?:no)?force\s+)?(?:editionable\s+)?view\b', text):
+        end = re.search(r';[ \t]*$', text[m.start():], re.M)
+        unit = text[m.start(): m.start() + (end.end() if end else len(text) - m.start())]
+        check_plsql(unit, str(path), lambda p, base=m.start(): line_at(base + p))
 
 
 # a component's text value: one literal, or wwv_flow_string.join(wwv_flow_t_varchar2('...', '...')). The join is read

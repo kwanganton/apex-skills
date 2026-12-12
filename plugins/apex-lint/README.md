@@ -57,6 +57,7 @@ Exit code 1 when there is an E finding, so it works as a git pre-commit hook.
 | E19 | autonomous transaction that changes data without COMMIT / ROLLBACK | ORA-06519 |
 | E20 | `EXIT WHEN c%NOTFOUND` right after `FETCH ... BULK COLLECT ... LIMIT` (G-4120) | last batch skipped |
 | E21 | a PL/SQL reserved word as a name (`function share`, a parameter `start`) | PLS-00103 |
+| E22 | `unistr()` unwrapped in a CASE / NVL / COALESCE / DECODE next to plain text | ORA-12704 |
 | W1 | `WHEN OTHERS THEN NULL` | hides every error |
 | W2 | TO_DATE / TO_TIMESTAMP without a format mask | NLS-dependent |
 | W3 | INSERT ... VALUES without a column list | breaks when a column is added |

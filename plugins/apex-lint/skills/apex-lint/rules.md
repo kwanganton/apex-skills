@@ -435,6 +435,25 @@ variable name followed by a mode, CONSTANT or a data type. **Not flagged:** a co
 another word. In a generator, fix the source file it reads and regenerate.
 
 
+## E22: UNISTR() next to plain text in a CASE / NVL / COALESCE / DECODE
+
+**Why it fails.** `UNISTR()` returns national-character text (NVARCHAR2). When one branch of a CASE, or one argument
+of NVL / NVL2 / COALESCE / DECODE / GREATEST / LEAST, is NVARCHAR2 and another is ordinary text (a literal like
+`'Pending'`, a VARCHAR2 column), the database cannot pick one character set: ORA-12704 character set mismatch. A
+view with it is not created; in PL/SQL it fails at compile time.
+
+```sql
+case when x is null then 'Pending' else unistr('\200B') || to_char(x) end            -- wrong: ORA-12704
+case when x is null then 'Pending' else to_char(unistr('\200B')) || to_char(x) end   -- right
+```
+
+**Read:** each `unistr(` not wrapped in TO_CHAR / TO_CLOB / CAST, with an open CASE before it in the same statement,
+or inside the brackets of NVL / NVL2 / COALESCE / DECODE / GREATEST / LEAST. Views are read too (since this rule).
+**Not flagged:** `to_char(unistr(...))`, `unistr(...)` concatenated outside any CASE or function (`'a' ||
+unistr('\00e9')` is fine). **Fix:** `to_char(unistr(...))`: ordinary text in the database character set (with
+AL32UTF8 every character survives).
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

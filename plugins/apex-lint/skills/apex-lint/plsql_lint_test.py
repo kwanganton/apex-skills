@@ -421,6 +421,14 @@ GUIDE_CASES = [
     ('E21', 'x := "SHARE";', False),
     ('E21', "select count(*) into n from user_errors where name = 'X' and type in ('PACKAGE', 'PACKAGE BODY');", False),
     ('E21', "select count(*) into n from t where function in (1, 2);", False),
+    # E22 UNISTR() in a CASE / NVL next to plain text (12 Dec 2026, APP transcript view: ORA-12704)
+    ('E22', "select case when a is null then 'Pending' else unistr('\\200B') || b end into x from t;", True),
+    ('E22', "select nvl(unistr('\\00e9'), 'x') into x from dual;", True),
+    ('E22', "select coalesce(a, unistr('\\200B') || 'x') into x from t;", True),
+    ('E22', "select case when a is null then 'Pending' else to_char(unistr('\\200B')) || b end into x from t;", False),
+    ('E22', "select unistr('\\200B') || b into x from t;", False),
+    ('E22', "select case when a = 1 then 'y' end || unistr('\\200B') into x from t;", False),
+    ('E22', "select nvl(a, 'x') || unistr('\\200B') into x from t;", False),
     # W11 LIKE without a wildcard (G-3195)
     ("W11", "select count(*) into n from t where a like 'abc';", True),
     ("W11", "select count(*) into n from t where a like 'abc%';", False),
