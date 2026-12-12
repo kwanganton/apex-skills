@@ -202,6 +202,12 @@ Newest lessons are added at the end of their section.
   row, 16px for a header). Put the margin on our own classes, never on the grid rows (`.row + .row`): form items use
   the same rows and would spread apart. Check the screenshot: no card, chart or list touches another.
 
+### G10 / L20 items laid out by sequence, not by file order (row wider than 12 columns)
+- **Cause:** APEX places a region's items in order of `p_item_sequence`. The moved items kept their old sequences,
+  so Programme (240) came after Batch Start / End / Graduating Date (30, 40, 230) on their row: 3 + 3 + 3 + 6 = 15.
+- **Fix:** when items are moved or given widths, give them sequences in their screen order as well (section x 100,
+  then 10 per field). pagecheck G10 sums the widths per row in sequence order and reports a row over 12.
+
 ## Template for a new lesson
 
 ```

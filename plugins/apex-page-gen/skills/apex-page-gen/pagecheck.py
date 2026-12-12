@@ -31,6 +31,12 @@ Rules (each is a lesson in lessons.md):
       map region's own SQL query: APEX 24.2 adds min / max of every layer's value column to the region's query, so
       the map fails with ORA-00904 "<COLUMN>": invalid identifier (seen 10 Dec 2026: the weight column of a heat map
       layer with its own query). A region that reads a table or view is not checked (its columns are not here).
+  G10 the items of one region overflow a row of the 12-column grid: APEX lays a region's items out in order of
+      p_item_sequence (not their order in the file), a row starting at each item without p_begin_on_new_line 'N',
+      and stops the page with "Component X cannot be rendered as the grid settings for this component are invalid.
+      It is set to be displayed at Column 10 with a Column Span of 6" (APP app 156 page 10, 12 Dec 2026: items
+      moved into sections with widths that fit in file order, but one kept its old, larger sequence). Hidden items,
+      items stacked in the same column (p_begin_on_new_field 'N') and rows with an automatic width are not summed.
 """
 import re
 import sys
@@ -215,6 +221,34 @@ def check_file(path, text):
             findings.append(('G9', comp, f'value column {col.group(1)} is not in the map region query: APEX adds '
                                          f'min / max of it to that query (ORA-00904); add the column there or drop '
                                          f'p_fill_value_column'))
+    # G10: per region, its visible items in sequence order must fit the 12 grid columns on every row
+    regions = {}
+    for proc, body, start, body_orig in calls(text):
+        if not proc.endswith('create_page_item') or "p_display_as=>'NATIVE_HIDDEN'" in body_orig:
+            continue
+        get = lambda k: (re.search(r"\n\s*,?\s*p_" + k + r"=>'?([^'\n]*)'?\n", '\n' + body_orig + '\n') or [None, None])[1]
+        plug, seq = get('item_plug_id'), get('item_sequence')
+        if not plug or not seq or not seq.isdigit():
+            continue
+        regions.setdefault(plug, []).append((int(seq), name_of(body_orig), get('begin_on_new_line'),
+                                             get('begin_on_new_field'), get('colspan'), get('grid_column')))
+    for plug, items in regions.items():
+        col, auto, row = 0, False, []
+        for seq, name, new_line, new_field, span, grid_col in sorted(items, key=lambda x: x[0]):
+            if new_line != 'N':
+                col, auto, row = 0, False, []
+            if new_field == 'N':
+                continue                           # stacked under the item before it: takes no width of its own
+            if not span or not span.isdigit():
+                auto = True
+                continue
+            col = (int(grid_col) - 1 if grid_col and grid_col.isdigit() else col) + int(span)
+            row.append(name)
+            if col > 12 and not auto:
+                findings.append(('G10', f'create_page_item {name}',
+                                 f'ends at grid column {col} of 12 (row in sequence order: {", ".join(row)}): give '
+                                 f'the items sequences in their screen order, or narrower widths'))
+                break
     # G6: a page file must remove the page before creating it (read in the code, not inside text values)
     plain = strings_blanked(text)
     # (a whole-app install deletes the app first with wwv_flow_imp.remove_flow, so its pages need no remove_page)

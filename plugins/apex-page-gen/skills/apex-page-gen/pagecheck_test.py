@@ -50,6 +50,14 @@ def layer(name, extra):
 
 MAP_PLUG = JOIN + "'select lat, lng, total_count',\n'  from v'))\n,p_plug_source_type=>'NATIVE_MAP_REGION'\n"
 
+def item(name, seq, span, new_line=True, extra=''):
+    """A create_page_item in region id(1): sequence, width and row start can be varied."""
+    return (f"wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id({seq})\n,p_name=>'{name}'\n"
+            f",p_item_sequence=>{seq}\n,p_item_plug_id=>wwv_flow_imp.id(1)\n"
+            + ('' if new_line else ",p_begin_on_new_line=>'N'\n")
+            + f",p_display_as=>'NATIVE_TEXT_FIELD'\n,p_colspan=>{span}\n{extra});\n")
+
+
 CASES = [
     # (name, file text, rules expected)
     ('G7 apostrophe in a filtered query comment',
@@ -58,6 +66,19 @@ CASES = [
     ('G7 apostrophe in a one-line filtered query comment',
      HEAD + page() + plug('A', ",p_query_type=>'SQL'\n,p_plug_source=>'select id -- the view''s id'\n") + FS + END,
      {'G7'}),
+    ('G10 row overflows when laid out by sequence (file order fits)',
+     HEAD + page() + plug('Form') + item('P5_A', 10, 3) + item('P5_C', 240, 6, False) + item('P5_B', 20, 3)
+     + item('P5_D', 30, 3, False) + item('P5_E', 40, 3, False) + END,
+     {'G10'}),
+    ('G10 not: sequences in screen order',
+     HEAD + page() + plug('Form') + item('P5_A', 10, 3) + item('P5_B', 20, 3, False) + item('P5_C', 30, 6, False)
+     + item('P5_D', 40, 3) + item('P5_E', 50, 3, False) + END,
+     set()),
+    ('G10 not: hidden item and a stacked item take no width',
+     HEAD + page() + plug('Form') + item('P5_A', 10, 6) + item('P5_B', 20, 6, False)
+     + item('P5_H', 30, 6, False, ",p_display_as=>'NATIVE_HIDDEN'\n").replace(",p_display_as=>'NATIVE_TEXT_FIELD'\n,p_colspan=>6\n,p_display_as=>'NATIVE_HIDDEN'", ",p_display_as=>'NATIVE_HIDDEN'\n,p_colspan=>6")
+     + item('P5_S', 40, 6, False, ",p_begin_on_new_field=>'N'\n") + END,
+     set()),
     ('G9 value column of an own-query layer not in the region query',
      HEAD + page() + plug('Map', MAP_PLUG) + MAP_REGION
      + layer('Sites', ",p_location=>'LOCAL'\n,p_layer_type=>'HEATMAP'\n,p_fill_value_column=>'SITE_COUNT'\n") + END,
