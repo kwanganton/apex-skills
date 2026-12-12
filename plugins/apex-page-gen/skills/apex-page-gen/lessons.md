@@ -194,6 +194,14 @@ Newest lessons are added at the end of their section.
   11 Dec 2026 in a mock-up of `gen_page_00001_20261211_1704.py`, before handover). Test such a popup by opening it
   three times.
 
+### L19 regions touching each other (no space between regions)
+- **Cause:** Blank with Attributes (and other frameless templates) adds no margin, and our own HTML blocks (card
+  rows, headers) had none or a few px, so the next region started right under them.
+- **Fix (user rule, every APEX app):** leave visible space between regions, at least 16-20px: every card row, header
+  or block written by a Dynamic Content / Blank with Attributes region gets its own `margin-bottom` (20px for a card
+  row, 16px for a header). Put the margin on our own classes, never on the grid rows (`.row + .row`): form items use
+  the same rows and would spread apart. Check the screenshot: no card, chart or list touches another.
+
 ## Template for a new lesson
 
 ```
