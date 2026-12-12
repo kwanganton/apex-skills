@@ -116,6 +116,10 @@ CASES = [
     ('G4 IR then worksheet is fine', HEAD + page() + plug('Report', IR) + WS + 'end;\n/\n', set()),
     ('G4 region between', HEAD + page() + plug('Report', IR) + plug('New') + WS + 'end;\n/\n', {'G4'}),
     ('G6 no remove_page', 'begin\n' + page() + 'end;\n/\n', {'G6'}),
+    ('G6 not: a whole-app install (remove_flow deletes the app first)',
+     'begin\nwwv_flow_imp.remove_flow(wwv_flow.g_flow_id);\nend;\n/\nbegin\n' + page() + 'end;\n/\n', set()),
+    ('G6 still: remove_flow only named in a text value',
+     "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]
 
 

@@ -19,7 +19,8 @@ Rules (each is a lesson in lessons.md):
   G4  a component created between an interactive report region and its create_worksheet: the report loses its
       definition and the page fails to open (ORA-01403).
   G5  two pages with the same alias (among the newest version of each page checked together): ORA-00001 at import.
-  G6  a page file without remove_page before create_page: ORA-00001 on the page when it already exists.
+  G6  a page file without remove_page before create_page: ORA-00001 on the page when it already exists
+      (not a whole-app install: it deletes the app first with wwv_flow_imp.remove_flow).
   G7  a -- comment with an odd number of quotes (an apostrophe: "the passenger's") in the query of a region that a
       faceted search or smart filter filters. A precaution: first suspected for the ORA-00907 of G8, but not its
       cause (removing the apostrophes did not help); kept because an unpaired quote is what such a scan can misread.
@@ -216,7 +217,9 @@ def check_file(path, text):
                                          f'p_fill_value_column'))
     # G6: a page file must remove the page before creating it (read in the code, not inside text values)
     plain = strings_blanked(text)
-    if re.search(r'wwv_flow_imp_page\.create_page\s*\(', plain) and 'remove_page' not in plain:
+    # (a whole-app install deletes the app first with wwv_flow_imp.remove_flow, so its pages need no remove_page)
+    if (re.search(r'wwv_flow_imp_page\.create_page\s*\(', plain) and 'remove_page' not in plain
+            and not re.search(r'wwv_flow_imp\.remove_flow\s*\(', plain)):
         findings.append(('G6', 'create_page', 'no wwv_flow_imp_page.remove_page before create_page'))
     return findings, seen_page_alias
 
