@@ -58,7 +58,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E21 a PL/SQL reserved word as a name (function share, procedure desc, a parameter or variable start): PLS-00103
   E22 UNISTR() unwrapped in a CASE / NVL / COALESCE / DECODE with plain text: ORA-12704 character set mismatch
   E23 a variable / constant / type / exception declared after a procedure or function body: PLS-00103
-  E24 a CASE with a text literal first and a CLOB variable in another branch: ORA-06502 past 32,767 characters
+  E24 a number or date joined straight after a CLOB in a || chain: ORA-06502 past 32,767 characters
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -767,43 +767,53 @@ def check_guidelines(clean, where, line_of, raw=None):
         if in_case or in_fn:
             add(m.start(), 'E22', 'UNISTR() returns NVARCHAR2: next to plain text in a CASE / NVL / COALESCE / DECODE it '
                                   'fails with ORA-12704 character set mismatch. Wrap it: to_char(unistr(...))')
-    # E24: a CASE expression takes its type from its first branch. With a text literal there ('...') and a CLOB
-    #      variable in another branch, the CLOB is turned into VARCHAR2 and fails past 32,767 characters with
-    #      ORA-06502 numeric or value error. Seen 14 Dec 2026 (APP certificate list package: case when l_total = 0
-    #      then '<p ...>' else '<ul>' || l_rows || '</ul>' end, 312 certificates). Fix: to_clob('...') in the first
-    #      branch. Read: the CLOB variables / parameters the file declares (name [in|out] [nocopy] clob, then ; := , )
-    #      or default), then each expression CASE (no ; inside) whose first THEN starts with a literal and whose body
-    #      names one of them
+    # E24: a number or date placed straight after a CLOB in a || chain (l_rows := l_rows || '...' || c.id): Oracle
+    #      then joins as VARCHAR2 and fails with ORA-06502 numeric or value error once the CLOB passes 32,767
+    #      characters. Text, to_char(...), and a number inside a CASE or brackets are fine (tested on 19c). Seen
+    #      14 Dec 2026 (APP certificate list: a certificate id in each row's button, 312 rows). Fix: to_char(x).
+    #      Read: the CLOB variables / parameters the file declares, and its NUMBER / PLS_INTEGER / DATE / TIMESTAMP
+    #      ones; then each assignment or RETURN whose top-level || operands (outside brackets and CASE ... END)
+    #      hold one of those CLOBs, and after it a declared number / date, a record field named id / *_id /
+    #      *_count, a number literal, or SYSDATE / SYSTIMESTAMP
     clob_vars = {v.lower() for v in re.findall(
         r'(?<![\w$#.])([a-z_][\w$#]*)\s+(?:in\s+out\s+|in\s+|out\s+)?(?:nocopy\s+)?clob\s*(?=;|:=|,|\)|\bdefault\b)',
         clean, re.I)}
     if clob_vars:
-        for m in re.finditer(r'\bcase\b', clean, re.I):
-            # the matching END of this CASE (nested CASEs counted); a ; first = a CASE statement, not read
-            depth, end_at = 0, None
-            for t in re.finditer(r'\b(case|end)\b|;', clean[m.start():], re.I):
+        num_vars = {v.lower() for v in re.findall(
+            r'(?<![\w$#.])([a-z_][\w$#]*)\s+(?:in\s+out\s+|in\s+|out\s+)?(?:constant\s+)?'
+            r'(?:number|pls_integer|integer|binary_integer|simple_integer|natural|positive|date|timestamp)\b'
+            r'(?!\s*\.)', clean, re.I)} - clob_vars
+        for m in re.finditer(r'(?:(?<![\w$#.:])[a-z_][\w$#.]*\s*:=|\breturn\b)(?!\s*;)', clean, re.I):
+            end = clean.find(';', m.end())
+            if end < 0:
+                continue
+            expr = clean[m.end():end]
+            # the top-level operands of the || chain (brackets and CASE ... END count as one operand)
+            ops, depth, start, i = [], 0, 0, 0
+            for t in re.finditer(r'\(|\)|\bcase\b|\bend\b|\|\|', expr, re.I):
                 tok = t.group(0).lower()
-                if tok == ';':
-                    break
-                if tok == 'case':
+                if tok in ('(', 'case'):
                     depth += 1
-                else:
+                elif tok in (')', 'end'):
                     depth -= 1
-                    if depth == 0:
-                        end_at = m.start() + t.start()
-                        break
-            if end_at is None:
+                elif depth == 0:
+                    ops.append((start, expr[start:t.start()]))
+                    start = t.end()
+            ops.append((start, expr[start:]))
+            if len(ops) < 2:
                 continue
-            body = clean[m.start():end_at]
-            first = re.search(r'\bthen\s*', body, re.I)
-            if not first or not body[first.end():first.end() + 1] == "'":
-                continue
-            names = {w.lower() for w in re.findall(r'(?<![\w$#.])[a-z_][\w$#]*', body[first.end():], re.I)}
-            hit = names & clob_vars
-            if hit:
-                add(m.start(), 'E24', f'CASE with a text first branch and the CLOB {sorted(hit)[0]} in another: the '
-                                      'CASE becomes VARCHAR2 and fails past 32,767 characters (ORA-06502). '
-                                      "Start it with to_clob('...')")
+            seen_clob = False
+            for pos, op in ops:
+                word = op.strip().lower()
+                if not seen_clob:
+                    seen_clob = word in clob_vars
+                    continue
+                if (word in num_vars or re.fullmatch(r'[a-z_][\w$#]*\.(?:id|[\w$#]+_id|[\w$#]+_count)', word)
+                        or re.fullmatch(r'\d+(?:\.\d+)?', word) or word in ('sysdate', 'systimestamp')):
+                    add(m.end() + pos + (len(op) - len(op.lstrip())), 'E24',
+                        f'"{op.strip()}" (a number or date?) joined straight after a CLOB: past 32,767 characters this '
+                        f'fails with ORA-06502 numeric or value error. Wrap it: to_char({op.strip()})')
+                    break
     # W11 (G-3195): LIKE with a literal that has no % or _ is an "=" that reads as a pattern search (a lost %?)
     for m in re.finditer(r"\blike\s+(?=')", clean, re.I):
         lit = re.match(r"'(?:[^']|'')*'", raw[m.end():])

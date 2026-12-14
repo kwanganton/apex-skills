@@ -478,26 +478,25 @@ a later subprogram; compound triggers (their timing sections are skipped). **Fix
 first procedure / function of that section.
 
 
-## E24: a CASE with text first and a CLOB in another branch
+## E24: a number or date joined straight after a CLOB
 
-**Why it fails.** A CASE expression takes its data type from its first branch. When that branch is a text literal
-and another branch holds a CLOB variable (an HTML list built row by row), the CLOB is turned into VARCHAR2: fine while
-the list is short, then ORA-06502 "numeric or value error" once it passes 32,767 characters. It only shows up when the
-data grows, so tests with a few rows pass.
+**Why it fails.** When a `||` chain starts with a CLOB (a list built row by row) and a NUMBER or DATE is joined at
+its top level after it, Oracle converts and joins as VARCHAR2. That works while the list is short, then fails with
+ORA-06502 "numeric or value error" once the list passes 32,767 characters. Tests with a few rows pass, so the error
+shows only when the data grows. Text, `to_char(...)`, and a number inside a CASE or brackets are fine (tested on 19c).
 
 ```sql
--- wrong: the list becomes VARCHAR2 and fails past 32,767 characters
-return case when l_total = 0 then '<p>None yet.</p>'
-            else '<ul>' || l_rows || '</ul>' end;          -- l_rows clob
--- right: the first branch is a CLOB
-return case when l_total = 0 then to_clob('<p>None yet.</p>')
-            else '<ul>' || l_rows || '</ul>' end;
+-- wrong: c.id is a NUMBER, joined straight after the CLOB l_rows
+l_rows := l_rows || '<button data-id="' || c.id || '">Email</button>';
+-- right
+l_rows := l_rows || '<button data-id="' || to_char(c.id) || '">Email</button>';
 ```
 
-**Read:** the CLOB variables and parameters the file declares; then each CASE expression (no `;` inside) whose first
-THEN starts with a text literal and whose branches name one of them. **Not flagged:** a CLOB in the first branch, a
-first branch already wrapped in `to_clob(...)`, CASE statements (`case ... end case;`), VARCHAR2 variables. **Fix:**
-`to_clob('...')` in the first branch (or put the CLOB branch first).
+**Read:** the CLOB variables and parameters the file declares, and its NUMBER / PLS_INTEGER / INTEGER / DATE /
+TIMESTAMP ones; then each assignment or RETURN whose top-level `||` operands (brackets and CASE ... END count as one)
+include one of those CLOBs, followed by a declared number or date, a record field named `id`, `*_id` or `*_count`, a
+number literal, or SYSDATE / SYSTIMESTAMP. A record field is a guess from its name, so the message says "a number or
+date?". **Fix:** `to_char(x)` (with a format mask for a date).
 
 
 ## W11: LIKE without a wildcard (G-3195)
