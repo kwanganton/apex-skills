@@ -220,6 +220,14 @@ Newest lessons are added at the end of their section.
   `||'` continuation of long strings, `unistr('...')` lines and lists nested in plug-in attributes are allowed).
   Still run the parse check: it is what caught this one.
 
+### L22 a field's input container padding set to 0 (content clipped on the left)
+- **Cause:** Universal Theme moves each `.t-Form-fieldContainer` 8px left (`margin-left: -8px`) and pads its
+  `.t-Form-inputContainer` 8px back; the grid `.container` hides overflow. Without the padding the content starts 8px
+  outside its column. (The "Hidden" label template, the first try, keeps an empty label column instead.)
+- **Fix:** for a heading or note that should line up with the fields, use the fields' own label template ("Optional -
+  Above"), hide only its label (visually hidden, still read by screen readers), and leave the input container's padding
+  alone. Measure on the live page (left edge of the field label vs. the heading) before handing over.
+
 ## Template for a new lesson
 
 ```
