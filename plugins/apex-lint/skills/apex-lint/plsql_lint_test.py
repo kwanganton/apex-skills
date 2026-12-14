@@ -490,5 +490,29 @@ for rule, code, want in GUIDE_CASES:
         failed += 1
         print('FAIL', rule, want, code, [f[2] for f in findings])
 CASES += GUIDE_CASES
+# E23 a declaration after a subprogram body (14 Dec 2026, APP REGISTRY_API: constants in the middle of the body)
+E23_CASES = [
+    ("create or replace package body p as\n  function a return number is begin return 1; end a;\n"
+     "  c_x constant number := 1;\n  procedure b is begin null; end b;\nend p;", True),
+    ("create or replace package body p as\n  c_x constant number := 1;\n  function a return number is\n"
+     "    l_y number;\n  begin l_y := case when 1 = 1 then 1 else 2 end; return l_y; end a;\n"
+     "  procedure b is begin if 1 = 1 then null; end if; loop exit; end loop; end b;\nend p;", False),
+    ("create or replace package body p as\n  procedure a is begin null; end a;\n"
+     "  cursor c is select 1 from dual;\n  pragma serially_reusable;\n  procedure b;\nbegin\n  null;\nend p;", False),
+    ("declare\n  procedure a is begin null; end;\n  l_n number;\nbegin\n  a;\nend;", True),
+    ("declare\n  procedure a is\n    procedure inner is begin null; end;\n    l_n number;\n  begin inner; end;\n"
+     "begin\n  a;\nend;", True),
+    ("declare\n  l_n number := case when 1 = 1 then 1 end;\n  procedure a is begin case l_n when 1 then null; "
+     "else null; end case; end;\nbegin\n  a;\nend;", False),
+    ("create or replace trigger t for insert on x compound trigger\n  before statement is begin null; end before "
+     "statement;\n  after statement is begin null; end after statement;\nend t;", False),
+]
+for code, want in E23_CASES:
+    findings.clear()
+    check_plsql(code, 'test')
+    if any(f[2] == 'E23' for f in findings) != want:
+        failed += 1
+        print('FAIL E23', want, code[:80], [f[2] for f in findings])
+CASES += E23_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)

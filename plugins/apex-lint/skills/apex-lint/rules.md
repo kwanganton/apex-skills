@@ -454,6 +454,30 @@ unistr('\00e9')` is fine). **Fix:** `to_char(unistr(...))`: ordinary text in the
 AL32UTF8 every character survives).
 
 
+## E23: a declaration after a procedure or function body
+
+**Why it fails.** In a declaration section (a package body, a DECLARE block, a procedure's own section) every
+variable, constant, type and exception comes before the first procedure or function **body**. After one, only
+cursors, pragmas and more subprograms may follow. Otherwise the unit does not compile: PLS-00103 "Encountered the
+symbol C_X when expecting one of the following: begin end function pragma procedure". A package body that fails
+this way breaks everything that calls it (ORA-04063 / "Error during rendering of region").
+
+```sql
+create or replace package body p as
+    function a return number is begin return 1; end a;
+    c_x constant number := 1;          -- wrong: after a function body (PLS-00103)
+    procedure b is begin null; end b;
+end p;
+-- right: c_x above function a
+```
+
+**Read:** BEGIN / CASE ... END pairs are walked; once a subprogram body closes at the section's level, each later
+statement there must start with PROCEDURE, FUNCTION, CURSOR, PRAGMA, BEGIN or END, until the next subprogram body
+begins its own section. **Not flagged:** forward declarations, cursors and pragmas after a body; declarations inside
+a later subprogram; compound triggers (their timing sections are skipped). **Fix:** move the declaration above the
+first procedure / function of that section.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

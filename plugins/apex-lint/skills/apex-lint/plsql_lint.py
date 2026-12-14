@@ -57,6 +57,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E20 EXIT WHEN c%NOTFOUND right after FETCH ... BULK COLLECT ... LIMIT (G-4120): the last batch is skipped
   E21 a PL/SQL reserved word as a name (function share, procedure desc, a parameter or variable start): PLS-00103
   E22 UNISTR() unwrapped in a CASE / NVL / COALESCE / DECODE with plain text: ORA-12704 character set mismatch
+  E23 a variable / constant / type / exception declared after a procedure or function body: PLS-00103
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -316,6 +317,7 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
     for m in re.finditer(r'when\s+others\s+then\s+null\s*;', clean, re.I):
         findings.append((where, line_of(m.start()), 'W1', 'WHEN OTHERS THEN NULL'))
     check_common_bugs(clean, where, line_of, code)
+    check_decl_order(clean, where, line_of)
 
 
 def statement_start(clean, pos):
@@ -364,6 +366,69 @@ def top_level_commas(args):
         depth += (ch == '(') - (ch == ')')
         n += (ch == ',' and depth == 0)
     return n
+
+
+def check_decl_order(clean, where, line_of):
+    """E23: a declaration (variable, constant, type, exception) after a procedure or function BODY in the same
+    declaration section. PL/SQL wants every such item before the first subprogram body (only cursors, pragmas and
+    other subprograms may follow), else PLS-00103 "Encountered the symbol X when expecting one of the following:
+    begin end function pragma procedure". Seen 14 Dec 2026: APP REGISTRY_API, three constants added in the middle
+    of the package body; the body failed to compile and app 101 page 41 stopped rendering.
+    Called by check_plsql. Input: one unit with strings and comments blanked. Output: findings.
+    How: walks BEGIN / CASE ... END pairs; when a subprogram body's END brings the depth back to 0, every statement
+    after it at depth 0 must start a subprogram, a cursor, a pragma, BEGIN or END, until the next subprogram body
+    header resets it. Compound triggers are skipped (their timing sections are not declarations)."""
+    if re.search(r'\bcompound\s+trigger\b', clean, re.I):
+        return
+    stack = []                       # open BEGIN / CASE blocks
+    after_body = False               # a subprogram body ended at depth 0 in this section
+    stmt_start = 0                   # where the current depth-0 statement starts
+    skip_to = -1                     # the CASE / IF / LOOP word right after an END (not an opener)
+    closing = False                  # the ';' ending the subprogram body that just closed is next
+    for tok in re.finditer(r"\b(begin|end|case|procedure|function)\b|;", clean, re.I):
+        if tok.start() < skip_to:
+            continue
+        word = (tok.group(1) or '').lower()
+        if not word:                 # a ';'
+            if not stack and closing:
+                # the end of the body itself ("end name;"): its statement began with the subprogram's header
+                closing = False
+                stmt_start = tok.end()
+                continue
+            if not stack:
+                text = clean[stmt_start:tok.start()].strip()
+                first = re.match(r'\w+', text)
+                first = first.group(0).lower() if first else ''
+                if after_body and text and first not in ('procedure', 'function', 'cursor', 'pragma', 'begin', 'end'):
+                    findings.append((where, line_of(stmt_start + clean[stmt_start:].find(text[:1])), 'E23',
+                                     f'"{text[:40]}" is declared after a procedure / function body: PL/SQL allows no '
+                                     'variable, constant, type or exception after the first subprogram body '
+                                     '(PLS-00103). Move it above the first procedure / function.'))
+                stmt_start = tok.end()
+            continue
+        if word == 'end':
+            nxt = re.match(r'\s+(if|loop|case)\b', clean[tok.end():], re.I)
+            if nxt and nxt.group(1).lower() in ('if', 'loop'):
+                skip_to = tok.end() + nxt.end()
+                continue
+            if nxt:                  # END CASE closes a CASE statement
+                skip_to = tok.end() + nxt.end()
+            if stack:
+                opened = stack.pop()
+                if opened == 'begin' and not stack:
+                    after_body = True
+                    closing = True
+            continue
+        if word in ('begin', 'case'):
+            stack.append(word)
+            continue
+        # procedure / function at depth 0: a body (IS / AS before the next ';') starts a new declaration section
+        if not stack:
+            rest = clean[tok.end():]
+            semi = rest.find(';')
+            isas = re.search(r'\b(is|as)\b', rest, re.I)
+            if isas and (semi < 0 or isas.start() < semi):
+                after_body = False
 
 
 def check_common_bugs(clean, where, line_of, raw=None):
