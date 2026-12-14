@@ -429,6 +429,14 @@ GUIDE_CASES = [
     ('E22', "select unistr('\\200B') || b into x from t;", False),
     ('E22', "select case when a = 1 then 'y' end || unistr('\\200B') into x from t;", False),
     ('E22', "select nvl(a, 'x') || unistr('\\200B') into x from t;", False),
+    # E24 CASE with a text first branch and a CLOB in another (14 Dec 2026, APP certificate list: ORA-06502)
+    ('E24', "declare l_rows clob; x clob; begin x := 'a' || case when n = 0 then '<p>none</p>' else '<ul>' || l_rows || '</ul>' end; end;", True),
+    ('E24', "function f (p_body in clob) return clob is begin return case when p_body is null then 'empty' else p_body end; end;", True),
+    ('E24', "declare l_rows clob; x clob; begin x := case when n = 0 then to_clob('<p>none</p>') else '<ul>' || l_rows || '</ul>' end; end;", False),
+    ('E24', "declare l_rows clob; x clob; begin x := case when n = 0 then l_rows else 'none' end; end;", False),
+    ('E24', "declare l_rows varchar2(100); x varchar2(100); begin x := case when n = 0 then 'none' else l_rows end; end;", False),
+    ('E24', "declare l_rows clob; begin case when n = 0 then x := 'a'; else x := l_rows; end case; end;", False),
+    ('E24', "select jt.a from json_table(l, '$' columns (raw_json clob format json path '$', a varchar2(10) path '$.a')) jt where case when b = 1 then 'x' else raw_json end = 'y';", False),
     # W11 LIKE without a wildcard (G-3195)
     ("W11", "select count(*) into n from t where a like 'abc';", True),
     ("W11", "select count(*) into n from t where a like 'abc%';", False),

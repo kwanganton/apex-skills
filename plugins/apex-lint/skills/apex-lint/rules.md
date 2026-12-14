@@ -478,6 +478,28 @@ a later subprogram; compound triggers (their timing sections are skipped). **Fix
 first procedure / function of that section.
 
 
+## E24: a CASE with text first and a CLOB in another branch
+
+**Why it fails.** A CASE expression takes its data type from its first branch. When that branch is a text literal
+and another branch holds a CLOB variable (an HTML list built row by row), the CLOB is turned into VARCHAR2: fine while
+the list is short, then ORA-06502 "numeric or value error" once it passes 32,767 characters. It only shows up when the
+data grows, so tests with a few rows pass.
+
+```sql
+-- wrong: the list becomes VARCHAR2 and fails past 32,767 characters
+return case when l_total = 0 then '<p>None yet.</p>'
+            else '<ul>' || l_rows || '</ul>' end;          -- l_rows clob
+-- right: the first branch is a CLOB
+return case when l_total = 0 then to_clob('<p>None yet.</p>')
+            else '<ul>' || l_rows || '</ul>' end;
+```
+
+**Read:** the CLOB variables and parameters the file declares; then each CASE expression (no `;` inside) whose first
+THEN starts with a text literal and whose branches name one of them. **Not flagged:** a CLOB in the first branch, a
+first branch already wrapped in `to_clob(...)`, CASE statements (`case ... end case;`), VARCHAR2 variables. **Fix:**
+`to_clob('...')` in the first branch (or put the CLOB branch first).
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||
