@@ -37,6 +37,10 @@ Rules (each is a lesson in lessons.md):
       It is set to be displayed at Column 10 with a Column Span of 6" (APP app 156 page 10, 12 Dec 2026: items
       moved into sections with widths that fit in file order, but one kept its old, larger sequence). Hidden items,
       items stacked in the same column (p_begin_on_new_field 'N') and rows with an automatic width are not summed.
+  G11 a line of a multi-line text value (wwv_flow_string.join(wwv_flow_t_varchar2( ... ))) that is not one whole
+      quoted string followed by "," or "))" (or by a next line starting ||', as APEX splits long strings): its closing quote is missing (e.g. a JavaScript line "var x = ''a'',"
+      written without the export's own closing "'"), so the string runs on into the next line and the import fails
+      with PLS-00103 (APP app 103 page 2 version 20261214_0857, caught by the parse check, 14 Dec 2026).
 """
 import re
 import sys
@@ -249,6 +253,25 @@ def check_file(path, text):
                                  f'ends at grid column {col} of 12 (row in sequence order: {", ".join(row)}): give '
                                  f'the items sequences in their screen order, or narrower widths'))
                 break
+    # G11: every line of a multi-line text value is one whole string literal ending with "," or "))"
+    for m in re.finditer(r"wwv_flow_string\.join\(wwv_flow_t_varchar2\(\n", text):
+        line_no = text.count('\n', 0, m.end()) + 1
+        lines = text[m.end():].split('\n')
+        for i, line in enumerate(lines):
+            # APEX splits a long string over lines: 'part one' then ||'part two', (no , or )) between them)
+            # (also: indented inside plug-in attributes, a unistr('...') for non-ASCII text, and ')),' closing a list
+            # that is itself one attribute value)
+            whole = re.fullmatch(r"\s*(?:\|\|)?(unistr\()?'(?:[^']|'')*'(?(1)\))(,|\)\),?|)", line)
+            if whole and whole.group(2) == '' and not (i + 1 < len(lines) and lines[i + 1].lstrip().startswith("||")):
+                whole = None
+            if not whole:
+                findings.append(('G11', f'line {line_no}',
+                                 'not one whole quoted string ending with , or )): a closing quote is missing '
+                                 '(PLS-00103 at import); fix the generator line'))
+                break
+            if whole.group(2).startswith('))'):
+                break
+            line_no += 1
     # G6: a page file must remove the page before creating it (read in the code, not inside text values)
     plain = strings_blanked(text)
     # (a whole-app install deletes the app first with wwv_flow_imp.remove_flow, so its pages need no remove_page)

@@ -139,6 +139,25 @@ CASES = [
     ('G6 no remove_page', 'begin\n' + page() + 'end;\n/\n', {'G6'}),
     ('G6 not: a whole-app install (remove_flow deletes the app first)',
      'begin\nwwv_flow_imp.remove_flow(wwv_flow.g_flow_id);\nend;\n/\nbegin\n' + page() + 'end;\n/\n', set()),
+    ('G11 a text line without its closing quote',
+     HEAD + page() + plug('A', ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
+                               "'var flow = ''#a, #b'',\n'    x = 1;',\n'end'))\n") + END,
+     {'G11'}),
+    ('G11 not: quotes doubled inside whole lines, last line with ))',
+     HEAD + page() + plug('A', ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
+                               "'var flow = ''#a, #b'',',\n'x = ''it''''s'';',\n''))\n") + END,
+     set()),
+    ('G11 not: a long string split by APEX with ||',
+     HEAD + page() + plug('A', ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
+                               "'In partnership with the Ministry'\n||' of Human Services',\n'<br>'))\n") + END,
+     set()),
+    ('G11 not: unistr lines and a list inside plug-in attributes',
+     HEAD + page() + plug('A', ",p_plug_source=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
+                               "'a<br>',\nunistr('Schools\\2019 Welfare<br>'),\n'b'))\n"
+                               ",p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(\n"
+                               "  'info', wwv_flow_string.join(wwv_flow_t_varchar2(\n    'Vehicle:<br>',\n"
+                               "    'Person(s)')),\n  'x', 'y')).to_clob\n") + END,
+     set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

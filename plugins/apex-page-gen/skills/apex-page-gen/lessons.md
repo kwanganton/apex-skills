@@ -211,6 +211,15 @@ Newest lessons are added at the end of their section.
 - **Fix:** when items are moved or given widths, give them sequences in their screen order as well (section x 100,
   then 10 per field). pagecheck G10 sums the widths per row in sequence order and reports a row over 12.
 
+### G11 / L21 a text line without its closing quote (patch generators)
+- **Cause:** export string lines typed by hand in the generator, quotes doubled by eye.
+- **Fix:** never type export string lines by hand: build them with a helper that quotes and doubles
+  (`js(*lines)` in the app 103 page 2 generator of 14 Dec 2026: `"'" + line.replace("'", "''")
+  + "',\n"`), and match the existing lines through the same helper. pagecheck G11 checks every line of a
+  `wwv_flow_string.join(wwv_flow_t_varchar2(` list is one whole quoted string ending with `,` or `))` (APEX's own
+  `||'` continuation of long strings, `unistr('...')` lines and lists nested in plug-in attributes are allowed).
+  Still run the parse check: it is what caught this one.
+
 ## Template for a new lesson
 
 ```
