@@ -365,6 +365,25 @@ for text_, want in E8_CASES:
         failed += 1
         print('FAIL E8', want, text_[:50], findings)
 CASES += E8_CASES
+# E27 one name, two kinds of object in a script (15 Dec 2026, BizSmart 25_bz_recurring.sql: ORA-00955)
+E27_CASES = [
+    ("begin\n execute immediate q'[create table bz_x (id number)]';\nend;\n/\n"
+     "create or replace package bz_x as\n procedure p;\nend bz_x;\n/\n", True),
+    ('create table t1 (id number);\ncreate or replace view t1 as select 1 a from dual;\n', True),
+    ('create or replace package p1 as\n procedure a;\nend p1;\n/\ncreate or replace package body p1 as\n'
+     ' procedure a is begin null; end a;\nend p1;\n/\n', False),
+    ('create or replace view v1 as select 1 a from dual;\ncreate or replace view v1 as select 2 a from dual;\n', False),
+    ('-- create table p2 (old)\ncreate or replace package p2 as\n procedure a;\nend p2;\n/\n', False),
+    ('create table t2 (id number);\ncreate or replace trigger t2_biu before insert on t2 for each row\nbegin\n'
+     ' null;\nend;\n/\ncreate index t2_i1 on t2 (id);\n', False),
+]
+for text_, want in E27_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'E27' for f in findings) != want:
+        failed += 1
+        print('FAIL E27', want, text_[:60], findings)
+CASES += E27_CASES
 # E15-E20, W11-W19 (10 Dec 2026, from the Trivadis guidelines that dbLinter checks; code inside BEGIN ... END)
 GUIDE_CASES = [
     # E15 ROWNUM and ORDER BY in the same query level (G-3185)

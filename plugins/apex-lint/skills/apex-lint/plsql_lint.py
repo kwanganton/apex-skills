@@ -61,6 +61,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E24 a number or date joined straight after a CLOB in a || chain: ORA-06502 past 32,767 characters
   E25 MAX / MIN of a LOB selected INTO a BLOB / CLOB variable: ORA-00932 inconsistent datatypes at run time
   E26 APEX_ZIP.GET_FILES assigned to a variable not of type APEX_ZIP.T_FILES: PLS-00382 expression is of wrong type
+  E27 one name created as two kinds of object in a script (a table and a package): ORA-00955 at install
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -1104,6 +1105,26 @@ def lint_object_file(path, text):
         if body and body.group(1).lower() in public:
             private = {n.lower() for n in re.findall(r'\bfunction\s+(\w+)', unit, re.I)} - public[body.group(1).lower()]
         check_plsql(unit, str(path), lambda p, base=base: line_at(base + p), private)
+    # E27 (15 Dec 2026, BizSmart 25_bz_recurring.sql: table BZ_RECURRING, then package BZ_RECURRING, ORA-00955 name is
+    #     already used by an existing object): tables, views, sequences, synonyms, packages, procedures, functions,
+    #     types and materialized views share one namespace per schema, so one name may be only one of them. Read: every
+    #     CREATE of those kinds in the file, inside strings too (a table made by EXECUTE IMMEDIATE), comments left out;
+    #     the same name with two kinds is flagged at its second CREATE. A package and its body are one object; the same
+    #     kind twice (CREATE OR REPLACE again) is not a clash.
+    no_comments = re.sub(r'--[^\n]*', '', text)
+    no_comments = re.sub(r'/\*.*?\*/', lambda c: re.sub(r'[^\n]', ' ', c.group(0)), no_comments, flags=re.S)
+    kinds = {}
+    for m in re.finditer(r'(?i)\bcreate\s+(?:or\s+replace\s+)?(?:(?:no)?force\s+)?(?:editionable\s+|noneditionable\s+)?'
+                         r'(?:global\s+temporary\s+|public\s+)?(table|view|sequence|synonym|package(?!\s+body\b)|procedure|'
+                         r'function|type(?!\s+body\b)|materialized\s+view)\s+(?:"?\w+"?\.)?"?([a-z][\w$#]*)"?', no_comments):
+        kind = re.sub(r'\s+', ' ', m.group(1)).lower()
+        name = m.group(2).lower()
+        if name in kinds and kinds[name] != kind:
+            findings.append((str(path), line_at(m.start()), 'E27',
+                             f'{name.upper()} is created as a {kinds[name]} and as a {kind} in this script: they share '
+                             f'one namespace, so the second fails with ORA-00955 name is already used by an existing '
+                             f'object. Give one of them another name'))
+        kinds.setdefault(name, kind)
     # views (12 Dec 2026): a CREATE VIEW up to its ';' at a line end is SQL, so only the SQL rules can find something
     # in it (e.g. E22, ORA-12704 in a view's CASE); before, views were never read
     for m in re.finditer(r'(?im)^[ \t]*create\s+(?:or\s+replace\s+)?(?:(?:no)?force\s+)?(?:editionable\s+)?view\b', text):

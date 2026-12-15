@@ -541,6 +541,28 @@ l_files := apex_zip.get_files(p_zipped_blob => l_zip);
 **Read:** each `x := apex_zip.get_files(` and the type the file declares x with. **Fix:** declare it `apex_zip.t_files`.
 
 
+## E27: one name created as two kinds of object in a script
+
+**Why it fails.** Tables, views, sequences, synonyms, packages, procedures, functions, types and materialized views
+share one namespace per schema: a name can be only one of them. A script that creates table `BZ_RECURRING` and then
+package `BZ_RECURRING` stops at the package with ORA-00955 "name is already used by an existing object". (Indexes,
+triggers and constraints have namespaces of their own; a package and its body are one object.)
+
+```sql
+-- wrong
+create table bz_recurring (...);
+create or replace package bz_recurring as ...
+-- right
+create table bz_recurring (...);
+create or replace package bz_recur as ...
+```
+
+**Read:** every CREATE of those kinds in the file, inside strings too (a table made by EXECUTE IMMEDIATE), comments
+left out; flagged at the second CREATE. **Not flagged:** the same kind twice (CREATE OR REPLACE again), a package and
+its body. **Fix:** give one of them another name; a package is usually named for what it does (BZ_RECUR), the table
+for what it holds.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||
