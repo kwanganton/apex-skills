@@ -446,6 +446,10 @@ GUIDE_CASES = [
     ('E25', "declare l_logo blob; begin select logo into l_logo from t where id = 1; end;", False),
     ('E25', "declare l_key varchar2(400); begin select max(k) into l_key from t; end;", False),
     ('E25', "declare l_n number; l_doc clob; begin select max(id), body into l_n, l_doc from t; end;", False),
+    # E26 APEX_ZIP.GET_FILES into a variable of another type (15 Dec 2026, BizSmart BZ_PRINT: PLS-00382)
+    ('E26', "declare l_files apex_t_varchar2; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", True),
+    ('E26', "declare l_files apex_zip.t_files; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", False),
+    ('E26', "declare l_files APEX_ZIP.T_FILES; b blob; begin l_files := APEX_ZIP.GET_FILES(b); end;", False),
     # W11 LIKE without a wildcard (G-3195)
     ("W11", "select count(*) into n from t where a like 'abc';", True),
     ("W11", "select count(*) into n from t where a like 'abc%';", False),

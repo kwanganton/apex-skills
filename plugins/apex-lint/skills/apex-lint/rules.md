@@ -523,6 +523,24 @@ matched to the INTO targets by position: an item starting with MAX( or MIN( that
 **Fix:** select the column itself (one row) and catch no_data_found.
 
 
+## E26: APEX_ZIP.GET_FILES into a variable of the wrong type
+
+**Why it fails.** `apex_zip.get_files` returns `apex_zip.t_files`, APEX_ZIP's own collection type. A variable
+declared as another string collection (APEX_T_VARCHAR2 is the natural guess) does not compile: PLS-00382 "expression
+is of wrong type".
+
+```sql
+-- wrong
+l_files apex_t_varchar2;
+l_files := apex_zip.get_files(p_zipped_blob => l_zip);
+-- right
+l_files apex_zip.t_files;
+l_files := apex_zip.get_files(p_zipped_blob => l_zip);
+```
+
+**Read:** each `x := apex_zip.get_files(` and the type the file declares x with. **Fix:** declare it `apex_zip.t_files`.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

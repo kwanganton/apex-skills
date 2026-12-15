@@ -60,6 +60,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E23 a variable / constant / type / exception declared after a procedure or function body: PLS-00103
   E24 a number or date joined straight after a CLOB in a || chain: ORA-06502 past 32,767 characters
   E25 MAX / MIN of a LOB selected INTO a BLOB / CLOB variable: ORA-00932 inconsistent datatypes at run time
+  E26 APEX_ZIP.GET_FILES assigned to a variable not of type APEX_ZIP.T_FILES: PLS-00382 expression is of wrong type
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -853,6 +854,17 @@ def check_guidelines(clean, where, line_of, raw=None):
                         f'{item.strip()[:40]} INTO {target}: MAX / MIN do not take a BLOB / CLOB, so this fails when it '
                         f'runs with ORA-00932 inconsistent datatypes. Select the column itself (one row) and catch '
                         f'no_data_found')
+    # E26: APEX_ZIP.GET_FILES returns APEX_ZIP.T_FILES, its own collection type; a variable declared as another
+    #      collection (APEX_T_VARCHAR2 is the usual guess) does not compile: PLS-00382 expression is of wrong type.
+    #      Seen 15 Dec 2026 (BizSmart BZ_PRINT.LOGO_IN_TEMPLATE). Read: each "x := apex_zip.get_files(" and the type
+    #      the file declares x with.
+    for m in re.finditer(r'(?<![\w$#.])([a-z_][\w$#]*)\s*:=\s*apex_zip\s*\.\s*get_files\s*\(', clean, re.I):
+        var = m.group(1)
+        d = re.search(r'(?<![\w$#.])' + re.escape(var) + r'\s+([a-z_][\w$#]*(?:\s*\.\s*[a-z_][\w$#]*)?)\s*(?=;|:=)',
+                      clean, re.I)
+        if d and re.sub(r'\s+', '', d.group(1)).lower() != 'apex_zip.t_files':
+            add(m.start(), 'E26', f'{var} is declared {d.group(1)}, but APEX_ZIP.GET_FILES returns APEX_ZIP.T_FILES: '
+                f'PLS-00382 expression is of wrong type. Declare {var} apex_zip.t_files')
     # W11 (G-3195): LIKE with a literal that has no % or _ is an "=" that reads as a pattern search (a lost %?)
     for m in re.finditer(r"\blike\s+(?=')", clean, re.I):
         lit = re.match(r"'(?:[^']|'')*'", raw[m.end():])
