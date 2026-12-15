@@ -245,6 +245,14 @@ Newest lessons are added at the end of their section.
   frame's own text size (`.gti-site { font-size: 17px }`, the site's body). Preview before handing over: save the live
   page (curl), inject the new CSS and HTML, serve it on localhost and open it in the browser.
 
+### L25 An interactive grid column's LOV that binds its own column (`or id = :ITEM_ID`)
+- **Cause:** an IG column's list of values is run for the whole column, not per row, so `:ITEM_ID` is looked up as a
+  page or application item, which does not exist. (Column binds do work in the grid's own row code: Set Value
+  queries, the save process.)
+- **Fix:** no row binds in a column LOV: list every value and mark the retired ones, e.g. `select name || case when
+  active_yn <> 'Y' then ' (inactive)' end d, id r from v order by case when active_yn = 'Y' then 0 else 1 end, name`.
+  For a list that must depend on another column of the row, use the LOV's Cascading LOV Parent Column instead.
+
 ## Template for a new lesson
 
 ```
