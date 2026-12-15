@@ -228,6 +228,15 @@ Newest lessons are added at the end of their section.
   Above"), hide only its label (visually hidden, still read by screen readers), and leave the input container's padding
   alone. Measure on the live page (left edge of the field label vs. the heading) before handing over.
 
+### L23 a sign-in (Login) region with no icon class (an empty grey box above the title)
+- **Cause:** the Universal Theme Login region template always draws `<span class="t-Login-logo #ICON_CSS_CLASSES#">`.
+  With no icon class, the theme fills it with its plain placeholder box.
+- **Fix:** give the Login region `p_icon_css_classes=>'app-icon'` and draw the app's own icon for it in the app's CSS:
+  `.t-PageBody--login .t-Login-logo.app-icon { background: url("icons/app-icon-192.png?v=<stamp>") center / cover
+  no-repeat; }` (a relative URL from app.css to the Static Application File; the `?v=` so browsers fetch a new icon,
+  L14). A Font APEX class (e.g. `fa fa-file-text-o`) works too when the app has no icon image. Fixed in the app
+  template's generator and app.css.
+
 ## Template for a new lesson
 
 ```
