@@ -65,6 +65,14 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W16 SQL%ROWCOUNT / %FOUND read after another call or COMMIT, not right after the DML (G-4140)
   W17 RETURN NULL in a BOOLEAN function (G-7450)         W18 the same condition twice in an IF / ELSIF chain (G-4250)
   W19 a variable / constant / exception declared and never used (G-1030)
+  From SQLcl 26.3 CODESCAN (Trivadis guidelines + Oracle's PSR rules) that this lint lacked (15 Dec 2026):
+  W20 SELECT COUNT(*) INTO n only to test that a row exists (G-8110)
+  W21 SELECT * from a table or view (G-3145)
+  W22 an explicit cursor opened and never closed (G-4130)
+  W23 an OUT parameter never set in the body (G-7330)
+  W24 SQLERRM / FORMAT_ERROR_STACK logged without FORMAT_ERROR_BACKTRACE (G-5080)
+  W25 SELECT SYSDATE / seq.NEXTVAL INTO x FROM DUAL (G-7810)
+  W26 TRUNC / TO_CHAR on a column, or UPPER / LOWER on a column matched to an input, in a WHERE / ON (PSR-105)
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -898,6 +906,129 @@ def check_guidelines(clean, where, line_of, raw=None):
             if len(re.findall(r'(?<![\w.$#%])' + re.escape(name) + r'(?![\w$#])', clean, re.I)) == 1:
                 add(off + item.start() + d.start(1), 'W19',
                     f'{name} is declared but never used: remove it (or a typo in the name that is used?)')
+    check_codescan_rules(clean, where, line_of, raw)
+
+
+def handler_text(clean, pos):
+    """The exception handler holding pos: from its WHEN ... THEN to the next WHEN ... THEN or END (W24)."""
+    starts = list(re.finditer(r'\bwhen\b[^;]*?\bthen\b', clean[:pos], re.I))
+    a = starts[-1].start() if starts else 0
+    nxt = re.search(r'\bwhen\s+[\w.$#]+(?:\s+or\s+[\w.$#]+)*\s+then\b|\bend\s*[\w$#]*\s*;', clean[pos:], re.I)
+    return clean[a:pos + (nxt.start() if nxt else len(clean) - pos)]
+
+
+def check_codescan_rules(clean, where, line_of, raw=None):
+    """Rules W20-W26 (15 Dec 2026). SQLcl 26.3's CODESCAN runs the Trivadis guidelines and Oracle's PSR performance rules;
+    these are the seven it has that this lint did not, worth a warning on our code. Our own wording and patterns.
+    Called by check_guidelines. Input: the code with strings and comments blanked (clean), the original (raw, for
+    lint-ok comments). Output: findings. Each is a W rule, silenced by "lint-ok W<n>: why" like W6."""
+    raw = raw if raw is not None else clean
+
+    def add(pos, rule, msg):
+        # skipped when a "lint-ok <rule>" comment sits between the previous ';' and the end of this line
+        a = clean.rfind(';', 0, pos) + 1
+        b = raw.find('\n', pos)
+        if re.search(r'lint-ok\b[^\n]*\b' + rule + r'\b', raw[a:b if b >= 0 else len(raw)], re.I):
+            return
+        findings.append((where, line_of(pos), rule, msg))
+    # W20 (G-8110): SELECT COUNT(*) INTO n only to test whether a row exists (n compared with 0 or 1, used for
+    #      nothing else): the count reads every matching row; EXISTS stops at the first
+    #      Not a data-dictionary check (USER_ / ALL_ / DBA_ views in install scripts): those read a row or two
+    decl = re.compile(r'\s+(?:constant\s+)?[a-z_][\w$#.]*(?:%(?:row)?type)?(?:\s*\([^)]*\))?\s*(?:;|:=|\bdefault\b|\bnot\b)',
+                      re.I)
+    for m in re.finditer(r'\bselect\s+count\s*\(\s*(?:\*|1)\s*\)\s+into\s+([a-z_][\w$#]*)\b', clean, re.I):
+        if re.match(r'\s+from\s+(?:sys\.)?(?:user|all|dba|v\$|gv\$)_?', clean[m.end():], re.I):
+            continue
+        var = re.escape(m.group(1))
+        # every mention of the variable except its declaration ("l_n pls_integer;")
+        uses = [u for u in re.finditer(r'(?<![\w.$#])' + var + r'(?![\w$#])', clean, re.I)
+                if not decl.match(clean[u.end():])]
+        tests = [u for u in uses if re.match(r'\s*(?:>\s*0|>=\s*1|=\s*0|<\s*1|<>\s*0|!=\s*0|\^=\s*0)(?!\s*[\d.])',
+                                             clean[u.end():])]
+        # only the INTO and existence tests: nothing else reads the count
+        if tests and len(uses) == 1 + len(tests):
+            add(m.start(), 'W20', f'COUNT(*) INTO {m.group(1)} only to test whether a row exists: it counts every '
+                                  'matching row. Use "select count(*) ... where ... and rownum = 1" or an EXISTS query')
+    # W21 (G-3145): SELECT * from a table or view in code: a new column changes what the code gets (a SELECT * INTO a
+    #      record of other columns fails, a cursor's record grows). Not: an EXISTS subquery, FROM (subquery), FROM
+    #      TABLE(...) / JSON_TABLE / XMLTABLE, FROM DUAL, t.* in a select list with other columns, or SELECT * INTO
+    #      one record (a %ROWTYPE record follows the table's columns by itself)
+    for m in re.finditer(r'\bselect\s+(?:distinct\s+)?\*\s*(?!into\s+[\w$#.:]+\s+from\b)(?:into\b[^;]*?)?\bfrom\s+'
+                         r'([\w$#.\"]+|\()', clean, re.I):
+        src = m.group(1).lower()
+        if src == '(' or src in ('table', 'json_table', 'xmltable', 'dual', 'sys.dual'):
+            continue
+        if re.search(r'\bexists\s*\(\s*$', clean[:m.start()], re.I):
+            continue
+        add(m.start(), 'W21', f'SELECT * from {m.group(1)}: name the columns the code uses (a new column in the '
+                              'table changes the result)')
+    # W22 (G-4130): an explicit cursor opened and never closed in this code: it stays open until the session ends
+    #      (ORA-01000 maximum open cursors). Not a REF CURSOR handed back: an OUT parameter or a RETURN value
+    for m in re.finditer(r'(?<![\w.$#])open\s+([a-z_][\w$#]*)\b', clean, re.I):
+        name = re.escape(m.group(1))
+        if re.search(r'(?<![\w.$#])close\s+' + name + r'\b', clean, re.I):
+            continue
+        if (re.search(r'(?<![\w.$#])' + name + r'\s+(?:in\s+)?out\b', clean, re.I)
+                or re.search(r'\breturn\s+' + name + r'\s*;', clean, re.I)
+                or re.search(r'(?<![\w.$#:])' + name + r'\s*=>', clean, re.I)):
+            continue
+        add(m.start(), 'W22', f'cursor {m.group(1)} is opened but never closed: CLOSE it after the loop and in the '
+                              'exception handler (or use a cursor FOR loop)')
+    # W23 (G-7330): an OUT parameter the procedure / function never mentions in its body: the caller gets NULL
+    for f in re.finditer(r'\b(procedure|function)\s+([a-z_][\w$#]*)\s*\(', clean, re.I):
+        params = call_args(clean, f.end() - 1)
+        after = clean[f.end() - 1 + len(params) + 2:]
+        hdr = re.match(r'[^;]*?\b(is|as)\b', after, re.I)
+        if not hdr or re.search(r'\blanguage\b', after[:hdr.end()], re.I):
+            continue                                        # a spec (no body) or an external routine
+        end = re.search(r'\bend\s+' + re.escape(f.group(2)) + r'\s*;', after, re.I)
+        body = after[hdr.end():end.start() if end else len(after)]
+        # "name OUT type" only: in "name IN OUT type" the word after the name is IN, so it does not match
+        for p in re.finditer(r'(?:^|,)\s*([a-z_][\w$#]*)\s+out\b', params, re.I):
+            if not re.search(r'(?<![\w.$#])' + re.escape(p.group(1)) + r'(?![\w$#])', body, re.I):
+                add(f.start(), 'W23', f'OUT parameter {p.group(1)} of {f.group(2).upper()} is never set: the caller '
+                                      'always gets NULL. Assign it on every path (or make it IN)')
+    # W24 (G-5080): an exception handler that logs SQLERRM / FORMAT_ERROR_STACK without FORMAT_ERROR_BACKTRACE: the
+    #      log says what failed but not on which line. Only handlers that log (an INSERT, a *log* call, APEX_DEBUG)
+    for m in re.finditer(r'\b(sqlerrm|(?:sys\.)?dbms_utility\.format_error_stack)\b', clean, re.I):
+        h = handler_text(clean, m.start())
+        if not re.match(r'\s*when\b', h, re.I):
+            continue                                        # not in an exception handler
+        if re.search(r'format_error_backtrace|utl_call_stack', h, re.I):
+            continue
+        if re.search(r'\binsert\b|\b[\w$#.]*log[\w$#]*\s*[.(]|\bapex_debug\.', h, re.I):
+            add(m.start(), 'W24', f'{m.group(1).upper()} logged without DBMS_UTILITY.FORMAT_ERROR_BACKTRACE: add the '
+                                  'backtrace so the log shows the line that failed')
+    # W25 (G-7810): SELECT SYSDATE / SYSTIMESTAMP / seq.NEXTVAL INTO x FROM DUAL: a round trip to the SQL engine for
+    #      what PL/SQL can assign directly (x := sysdate; x := seq.nextval;)
+    for m in re.finditer(r'\bselect\s+(sysdate|systimestamp|current_date|current_timestamp|localtimestamp|'
+                         r'[\w$#.]+\.(?:nextval|currval))\s+into\s+[\w$#.:]+\s+from\s+(?:sys\.)?dual\b', clean, re.I):
+        add(m.start(), 'W25', f'SELECT {m.group(1).upper()} INTO ... FROM DUAL: assign it directly '
+                              f'(x := {m.group(1).lower()};)')
+    # W26 (PSR-105): a function on a column in a WHERE / ON condition (trunc(created) = ..., upper(name) = ...): no
+    #      index on the column can be used, every row is read. Kept to the cases that hurt (a first version with NVL and
+    #      every UPPER / LOWER gave ~700 hits on small lookup tables and Y/N flags): TRUNC / TO_CHAR around a plain
+    #      column (a date range is the fix), and UPPER / LOWER around a column matched against an input (a bind :X, a
+    #      p_ parameter, or UPPER(:x)): a login or e-mail lookup. Not a variable l_ / p_ / g_ / c_
+    for m in re.finditer(r'\b(where|and|on)\s+(trunc|to_char|upper|lower)\s*\(\s*((?:[a-z_][\w$#]*\.)?'
+                         r'([a-z_][\w$#]*))\s*(?:,[^()]*)?\)\s*(=|<>|!=|>=|<=|>|<|\bbetween\b|\bin\b|\blike\b)',
+                         clean, re.I):
+        col = m.group(4).lower()
+        if m.group(2).lower() in ('upper', 'lower') and not re.match(
+                r'\s*(?:(?:upper|lower|trim)\s*\(\s*)*(?::[a-z]\w*|p_\w+|v\s*\()', clean[m.end():], re.I):
+            continue
+        if (re.match(r'(?:l|p|g|c|v|gc|lc)_', col) or col in ('sysdate', 'systimestamp', 'current_date', 'user',
+                                                              'current_timestamp', 'localtimestamp', 'null')
+                or not in_sql_statement(clean, m.start())):
+            continue
+        if re.search(r'\bfrom\s+(?:sys\.)?dual\b', statement_text(clean, statement_start(clean, m.start())), re.I):
+            continue
+        fn = m.group(2).lower()
+        fix = {'trunc': 'compare the bare column: col >= trunc(:d) and col < trunc(:d) + 1',
+               'to_char': 'compare the bare column with a date range instead of its text'}.get(
+                   fn, f'store the column in one case, or add a function-based index on {fn}({m.group(3)})')
+        add(m.start(2), 'W26', f'{fn.upper()}({m.group(3)}) in a condition: an index on {m.group(3)} cannot be used, so '
+                               f'every row is read. On a big table, {fix}')
 
 
 def lint_object_file(path, text):

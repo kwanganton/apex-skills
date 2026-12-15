@@ -544,6 +544,57 @@ A variable, constant or exception in a declare section whose name appears nowher
 copy, or a typo in the name that is used. Remove it. (A name that appears only in a comment, e.g. commented-out code,
 counts as unused.)
 
+## W20-W26: from SQLcl CODESCAN (15 Dec 2026)
+
+SQLcl 26.3 has a CODESCAN command (Trivadis guidelines, Oracle's PSR performance rules, APEX- security rules for
+APEXlang). Run on our code it gave mostly style findings; these seven were the ones worth a warning that this lint
+did not have. Each was run on every app folder first and narrowed until its hits were real.
+
+## W20: COUNT(*) only to test that a row exists (G-8110)
+
+`select count(*) into l_n from t where ...; if l_n > 0 then` counts every matching row when one is enough.
+**Fix.** `select count(*) into l_n from t where ... and rownum = 1;` or a `select 1 ... where exists (...)` query.
+**Not flagged.** The count used for anything else (shown, compared with 10, passed on); data-dictionary checks
+(`from user_tables`, `all_`, `dba_`, `v$`) in install scripts, which read a row or two.
+
+## W21: SELECT * from a table or view (G-3145)
+
+A cursor or loop on `select * from t` changes when a column is added (more data fetched, a record of other columns
+no longer matches). **Fix.** Name the columns the code uses.
+**Not flagged.** `select * into l_rec` (a %ROWTYPE record follows the table by itself), `exists (select * ...)`,
+`from (subquery)`, `from table(...)` / JSON_TABLE / XMLTABLE, `from dual`.
+
+## W22: a cursor opened and never closed (G-4130)
+
+`open c; fetch c into r;` with no `close c` keeps the cursor open until the session ends: ORA-01000 maximum open
+cursors on a busy APEX pool. **Fix.** CLOSE it after the loop and in the exception handler, or use a cursor FOR loop.
+**Not flagged.** A REF CURSOR handed back: an OUT parameter, a `return rc;`, or passed on by name (`p_rc => rc`).
+
+## W23: an OUT parameter never set (G-7330)
+
+`procedure p(a in number, b out number)` whose body never mentions `b`: the caller always gets NULL (often a renamed
+variable). **Fix.** Assign it on every path, or make it IN. **Not flagged.** IN OUT parameters, specs without a body.
+
+## W24: SQLERRM logged without the backtrace (G-5080)
+
+An exception handler that logs SQLERRM / FORMAT_ERROR_STACK (an INSERT, a `*log*` call, APEX_DEBUG) without
+`dbms_utility.format_error_backtrace`: the log says what failed, not on which line.
+**Fix.** `log_error(sqlerrm || chr(10) || dbms_utility.format_error_backtrace);`
+**Not flagged.** SQLERRM outside a handler, or a handler that only re-raises (`raise_application_error(-20001, sqlerrm)`).
+
+## W25: SELECT SYSDATE / seq.NEXTVAL INTO x FROM DUAL (G-7810)
+
+A round trip to the SQL engine for what PL/SQL assigns directly. **Fix.** `l_d := sysdate; l_id := my_seq.nextval;`
+
+## W26: a function on a column in a WHERE (PSR-105)
+
+`where trunc(created) = trunc(sysdate)` or `where upper(email) = upper(:P1_EMAIL)`: no index on the column can be
+used, so every row is read. Harmless on a small table; on a big one it is the slow query.
+**Fix.** Dates: `created >= trunc(:d) and created < trunc(:d) + 1`. Text: store the column in one case, or add a
+function-based index on `upper(email)`. Silence a meant one with `-- lint-ok W26: small table`.
+**Not flagged.** NVL, and UPPER / LOWER not matched to an input (two columns, a constant): the first version flagged
+those too and gave ~700 hits on Y/N flags and small lookup tables.
+
 ---
 
 ## Template for a new rule

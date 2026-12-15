@@ -7,7 +7,8 @@ conditions by their type and language).
 
 The rules are mistakes met on real projects (E1-E6) plus the bug-catching rules of the common PL/SQL rule sets
 (E7-E10, W2-W5; ideas from the Trivadis coding guidelines, ZPA and SonarQube), the pllint project (W6-W10) and the
-bug-catching Trivadis PL/SQL & SQL Coding Guidelines (E15-E20, W11-W19, named by their G- number; Apache 2.0), no
+bug-catching Trivadis PL/SQL & SQL Coding Guidelines (E15-E20, W11-W19, named by their G- number; Apache 2.0), and the
+rules of SQLcl 26.3's CODESCAN that flag real cases rather than style (W20-W26: G- and PSR- numbers), no
 text or code copied. A meant W finding (W6 and up) is silenced for one statement with a comment `-- lint-ok W7: why`. Style rules
 are left out: every rule here is a bug or a near-certain one.
 
@@ -77,6 +78,13 @@ Exit code 1 when there is an E finding, so it works as a git pre-commit hook.
 | W17 | `RETURN NULL` in a BOOLEAN function (G-7450) | IF and IF NOT both skip |
 | W18 | the same condition twice in one IF / ELSIF chain (G-4250) | second branch never runs |
 | W19 | a variable, constant or exception declared and never used (G-1030) | dead code or a typo |
+| W20 | `SELECT COUNT(*) INTO n` only to test that a row exists (G-8110) | counts every matching row |
+| W21 | `SELECT *` from a table or view in a cursor or loop (G-3145) | result changes when a column is added |
+| W22 | an explicit cursor opened and never closed (G-4130) | ORA-01000 maximum open cursors |
+| W23 | an OUT parameter never set in the body (G-7330) | the caller always gets NULL |
+| W24 | SQLERRM / FORMAT_ERROR_STACK logged without FORMAT_ERROR_BACKTRACE (G-5080) | log has no line number |
+| W25 | `SELECT SYSDATE / seq.NEXTVAL INTO x FROM DUAL` (G-7810) | needless SQL round trip |
+| W26 | TRUNC / TO_CHAR on a column, or UPPER / LOWER on a column matched to an input, in a WHERE (PSR-105) | no index use, every row read |
 
 Details, wrong / right examples and fixes: `skills/apex-lint/rules.md`.
 

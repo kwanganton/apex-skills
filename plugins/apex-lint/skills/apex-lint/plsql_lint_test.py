@@ -493,6 +493,58 @@ GUIDE_CASES = [
     ('W19', "declare l_sql varchar2(99) := 'select 1 from dual'; begin execute immediate l_sql; end;", False),
     # lint-ok silences a W rule for one statement
     ('W11', "select count(*) into n from t where a like 'abc'; -- lint-ok W11: exact match meant\n", False),
+    # W20-W26 (15 Dec 2026, from SQLcl 26.3 CODESCAN)
+    # W20 COUNT(*) only to test existence (G-8110)
+    ('W20', 'select count(*) into l_n from t where a = 1; if l_n > 0 then x := 1; end if;', True),
+    ('W20', 'select count(*) into l_n from t where a = 1; if l_n = 0 then raise e; end if;', True),
+    ('W20', 'select count(*) into l_n from t where a = 1; x := l_n;', False),
+    ('W20', 'select count(*) into l_n from t where a = 1; if l_n > 0 then f(l_n); end if;', False),
+    ('W20', 'select count(*) into l_n from t where a = 1; if l_n > 10 then x := 1; end if;', False),
+    # W21 SELECT * from a table (G-3145)
+    ('W21', 'select * into l_row from t where id = 1;', False),
+    ('W21', 'declare cursor c is select * from t; begin null; end;', True),
+    ('W21', 'for r in (select * from emp) loop null; end loop;', True),
+    ('W21', 'if exists (select * from t) then null; end if; select 1 into x from dual where exists (select * from t);', False),
+    ('W21', 'for r in (select * from (select a from t)) loop null; end loop;', False),
+    ('W21', 'for r in (select * from table(f(1))) loop null; end loop;', False),
+    ('W21', 'select a into x from t;', False),
+    # W22 cursor opened and never closed (G-4130)
+    ('W22', 'open c; fetch c into r;', True),
+    ('W22', 'open c; fetch c into r; close c;', False),
+    ('W22', 'declare function f(p_rc out sys_refcursor) return number is begin open p_rc for select 1 from dual; '
+            'return 1; end f; begin null; end;', False),
+    ('W22', 'declare function f return sys_refcursor is l_rc sys_refcursor; begin open l_rc for select 1 from dual; '
+            'return l_rc; end f; begin null; end;', False),
+    # W23 OUT parameter never set (G-7330)
+    ('W23', 'declare procedure p(a in number, b out number) is begin null; end p; begin null; end;', True),
+    ('W23', 'declare procedure p(a in number, b out number) is begin b := a; end p; begin null; end;', False),
+    ('W23', 'declare procedure p(a in number, b in out number) is begin null; end p; begin null; end;', False),
+    ('W23', 'declare procedure p(a in number, b out number) is begin select 1 into b from dual; end p; begin null; end;',
+     False),
+    ('W23', 'declare procedure p(a in number, b out number); begin null; end;', False),
+    # W24 SQLERRM logged without the backtrace (G-5080)
+    ('W24', 'x := 1; exception when others then log_error(sqlerrm); raise;', True),
+    ('W24', "x := 1; exception when others then insert into err_log (msg) values (l_m); l_m := sqlerrm;", True),
+    ('W24', 'x := 1; exception when others then log_error(sqlerrm || dbms_utility.format_error_backtrace); raise;',
+     False),
+    ('W24', "x := 1; exception when others then raise_application_error(-20001, sqlerrm);", False),
+    ('W24', 'l_m := sqlerrm; log_error(l_m);', False),
+    # W25 SELECT SYSDATE / NEXTVAL FROM DUAL (G-7810)
+    ('W25', 'select sysdate into l_d from dual;', True),
+    ('W25', 'select my_seq.nextval into l_id from dual;', True),
+    ('W25', 'l_d := sysdate; l_id := my_seq.nextval;', False),
+    ('W25', 'select sysdate - 1 into l_d from dual;', False),
+    # W26 a function on a column in a WHERE / ON (PSR-105)
+    ('W26', 'select count(*) into n from t where trunc(created) = trunc(sysdate);', True),
+    ('W26', 'select a into x from t where id = 1 and upper(t.name) = upper(p_name);', True),
+    ('W26', 'select a into x from t where created >= trunc(sysdate) and created < trunc(sysdate) + 1;', False),
+    ('W26', 'select a into x from t where name = upper(p_name);', False),
+    ('W26', 'if upper(l_name) = l_x then null; end if;', False),
+    ('W26', 'select a into x from t where upper(p_mode) = 1;', False),
+    ('W26', 'select a into x from t, u where t.id = u.id and upper(t.name) = upper(u.name);', False),
+    ('W26', "select a into x from t where nvl(active_yn, 'Y') = 'Y';", False),
+    ('W26', 'select a into x from t where lower(email) = lower(trim(:P1_EMAIL));', True),
+    ('W26', "select a into x from t where trunc(created) = trunc(sysdate); -- lint-ok W26: small table\n", False),
 ]
 for rule, code, want in GUIDE_CASES:
     findings.clear()
