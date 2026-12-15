@@ -237,6 +237,14 @@ Newest lessons are added at the end of their section.
   L14). A Font APEX class (e.g. `fa fa-file-text-o`) works too when the app has no icon image. Fixed in the app
   template's generator and app.css.
 
+### L24 CSS copied from a website keeps its rem sizes (everything about 40% too small in APEX)
+- **Cause:** Universal Theme sets the root font size to 10px (`html { font-size: 62.5% }`), so `1rem` is 10px in an
+  APEX page and 16px on the website. Every `rem` size, padding and gap copied from the site shrinks to 62.5%.
+- **Fix:** in an APEX stylesheet use px (1rem of the site = 16px) or `em` from a container whose font size is set in
+  px; never `rem` copied from a site. Convert a copied stylesheet with one regex (`Xrem` -> `X*16px`) and set the
+  frame's own text size (`.gti-site { font-size: 17px }`, the site's body). Preview before handing over: save the live
+  page (curl), inject the new CSS and HTML, serve it on localhost and open it in the browser.
+
 ## Template for a new lesson
 
 ```
