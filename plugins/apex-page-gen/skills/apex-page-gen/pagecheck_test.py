@@ -158,6 +158,16 @@ CASES = [
                                "  'info', wwv_flow_string.join(wwv_flow_t_varchar2(\n    'Vehicle:<br>',\n"
                                "    'Person(s)')),\n  'x', 'y')).to_clob\n") + END,
      set()),
+    ('G11 not: the last plug-in attribute is a list, closed with )))).to_clob',
+     HEAD + page() + plug('A', ",p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(\n"
+                               "  'x', 'y',\n  'info', wwv_flow_string.join(wwv_flow_t_varchar2(\n    '<div>',\n"
+                               "    '')))).to_clob\n") + END,
+     set()),
+    ('G11 still: an unclosed line before )))).to_clob',
+     HEAD + page() + plug('A', ",p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(\n"
+                               "  'info', wwv_flow_string.join(wwv_flow_t_varchar2(\n    '<div>,\n"
+                               "    '')))).to_clob\n") + END,
+     {'G11'}),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

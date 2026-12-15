@@ -259,9 +259,9 @@ def check_file(path, text):
         lines = text[m.end():].split('\n')
         for i, line in enumerate(lines):
             # APEX splits a long string over lines: 'part one' then ||'part two', (no , or )) between them)
-            # (also: indented inside plug-in attributes, a unistr('...') for non-ASCII text, and ')),' closing a list
-            # that is itself one attribute value)
-            whole = re.fullmatch(r"\s*(?:\|\|)?(unistr\()?'(?:[^']|'')*'(?(1)\))(,|\)\),?|)", line)
+            # (also: indented inside plug-in attributes, a unistr('...') for non-ASCII text, ')),' closing a list
+            # that is itself one attribute value, and ')))).to_clob' when that value is the last attribute)
+            whole = re.fullmatch(r"\s*(?:\|\|)?(unistr\()?'(?:[^']|'')*'(?(1)\))(,|\)\)(?:,|\)\)\.to_clob)?|)", line)
             if whole and whole.group(2) == '' and not (i + 1 < len(lines) and lines[i + 1].lstrip().startswith("||")):
                 whole = None
             if not whole:
