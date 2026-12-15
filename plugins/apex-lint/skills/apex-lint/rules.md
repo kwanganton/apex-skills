@@ -499,6 +499,30 @@ number literal, or SYSDATE / SYSTIMESTAMP. A record field is a guess from its na
 date?". **Fix:** `to_char(x)` (with a format mask for a date).
 
 
+## E25: MAX / MIN of a BLOB or CLOB selected into a LOB variable
+
+**Why it fails.** Aggregate functions (MAX, MIN) do not take LOBs. The PL/SQL still compiles when it sits in an APEX
+region or process (APEX compiles it only when the page runs), so the page opens with "Error during rendering of
+region" and the debug log shows ORA-00932 "inconsistent datatypes: expected - got BLOB". `select max(x) into ...` is a
+common way to avoid no_data_found, which is why it is easy to write for a LOB too.
+
+```sql
+-- wrong: logo is a BLOB
+select max(logo) into l_logo from bz_companies where id = bz_tenant.company_id;
+-- right: the row itself, with no row meaning "no logo"
+begin
+    select logo into l_logo from bz_companies where id = bz_tenant.company_id;
+exception
+    when no_data_found then
+        l_logo := null;
+end;
+```
+
+**Read:** the BLOB / CLOB / NCLOB variables the file declares; then each SELECT ... INTO whose select items are
+matched to the INTO targets by position: an item starting with MAX( or MIN( that goes into one of those variables.
+**Fix:** select the column itself (one row) and catch no_data_found.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

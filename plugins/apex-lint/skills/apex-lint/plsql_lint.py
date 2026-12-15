@@ -59,6 +59,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E22 UNISTR() unwrapped in a CASE / NVL / COALESCE / DECODE with plain text: ORA-12704 character set mismatch
   E23 a variable / constant / type / exception declared after a procedure or function body: PLS-00103
   E24 a number or date joined straight after a CLOB in a || chain: ORA-06502 past 32,767 characters
+  E25 MAX / MIN of a LOB selected INTO a BLOB / CLOB variable: ORA-00932 inconsistent datatypes at run time
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -822,6 +823,36 @@ def check_guidelines(clean, where, line_of, raw=None):
                         f'"{op.strip()}" (a number or date?) joined straight after a CLOB: past 32,767 characters this '
                         f'fails with ORA-06502 numeric or value error. Wrap it: to_char({op.strip()})')
                     break
+    # E25: MAX() / MIN() of a LOB (select max(logo) into l_logo, l_logo a BLOB): aggregates do not take LOBs, so the
+    #      statement compiles in a page region but fails when it runs with ORA-00932 inconsistent datatypes:
+    #      expected - got BLOB. Seen 15 Dec 2026 (BizSmart page 180, the Logo region: "Error during rendering of
+    #      region"). Read: the BLOB / CLOB / NCLOB variables the file declares, then each SELECT ... INTO whose
+    #      select items are matched to the INTO targets by position; a MAX( / MIN( item going into a LOB variable is
+    #      reported. Fix: select the column itself (one row) with an exception handler for no_data_found.
+    lob_vars = {v.lower() for v in re.findall(
+        r'(?<![\w$#.])([a-z_][\w$#]*)\s+(?:in\s+out\s+|out\s+)?(?:nocopy\s+)?(?:blob|clob|nclob)\s*(?=;|:=|,|\)|\bdefault\b)',
+        clean, re.I)}
+    if lob_vars:
+        for m in re.finditer(r'\bselect\b(.*?)\binto\b(.*?)\bfrom\b', clean, re.I | re.S):
+            # the select items, split on top-level commas
+            items, depth, start = [], 0, 0
+            body = m.group(1)
+            for i, ch in enumerate(body):
+                if ch == '(':
+                    depth += 1
+                elif ch == ')':
+                    depth -= 1
+                elif ch == ',' and depth == 0:
+                    items.append(body[start:i])
+                    start = i + 1
+            items.append(body[start:])
+            targets = [t.strip().lower() for t in m.group(2).split(',')]
+            for item, target in zip(items, targets):
+                if target in lob_vars and re.match(r'\s*(?:max|min)\s*\(', item, re.I):
+                    add(m.start(1) + body.find(item) + (len(item) - len(item.lstrip())), 'E25',
+                        f'{item.strip()[:40]} INTO {target}: MAX / MIN do not take a BLOB / CLOB, so this fails when it '
+                        f'runs with ORA-00932 inconsistent datatypes. Select the column itself (one row) and catch '
+                        f'no_data_found')
     # W11 (G-3195): LIKE with a literal that has no % or _ is an "=" that reads as a pattern search (a lost %?)
     for m in re.finditer(r"\blike\s+(?=')", clean, re.I):
         lit = re.match(r"'(?:[^']|'')*'", raw[m.end():])

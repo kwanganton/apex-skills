@@ -440,6 +440,12 @@ GUIDE_CASES = [
     ('E24', "declare l_rows clob; n number; begin l_rows := n || 'x' || l_rows; end;", False),
     ('E24', "declare l_rows varchar2(4000); n number; begin l_rows := l_rows || 'x' || n; end;", False),
     ('E24', "declare l_rows clob; l_name varchar2(100); begin l_rows := l_rows || 'x' || l_name; end;", False),
+    # E25 MAX / MIN of a LOB into a LOB variable (15 Dec 2026, BizSmart page 180: ORA-00932 got BLOB)
+    ('E25', "declare l_logo blob; begin select max(logo) into l_logo from t where id = 1; end;", True),
+    ('E25', "declare l_n number; l_doc clob; begin select count(*), min(body) into l_n, l_doc from t; end;", True),
+    ('E25', "declare l_logo blob; begin select logo into l_logo from t where id = 1; end;", False),
+    ('E25', "declare l_key varchar2(400); begin select max(k) into l_key from t; end;", False),
+    ('E25', "declare l_n number; l_doc clob; begin select max(id), body into l_n, l_doc from t; end;", False),
     # W11 LIKE without a wildcard (G-3195)
     ("W11", "select count(*) into n from t where a like 'abc';", True),
     ("W11", "select count(*) into n from t where a like 'abc%';", False),
