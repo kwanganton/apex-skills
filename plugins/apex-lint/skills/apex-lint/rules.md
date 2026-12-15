@@ -555,7 +555,9 @@ did not have. Each was run on every app folder first and narrowed until its hits
 `select count(*) into l_n from t where ...; if l_n > 0 then` counts every matching row when one is enough.
 **Fix.** `select count(*) into l_n from t where ... and rownum = 1;` or a `select 1 ... where exists (...)` query.
 **Not flagged.** The count used for anything else (shown, compared with 10, passed on); data-dictionary checks
-(`from user_tables`, `all_`, `dba_`, `v$`) in install scripts, which read a row or two.
+(`from user_tables`, `all_`, `dba_`, `v$`) in install scripts, which read a row or two; a count that already stops
+at the first row (`rownum = 1`, `rownum <= 1`, `fetch first 1 row`: the fix itself, which the first version still
+flagged; 15 Dec 2026).
 
 ## W21: SELECT * from a table or view (G-3145)
 
