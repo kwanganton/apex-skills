@@ -253,6 +253,15 @@ Newest lessons are added at the end of their section.
   active_yn <> 'Y' then ' (inactive)' end d, id r from v order by case when active_yn = 'Y' then 0 else 1 end, name`.
   For a list that must depend on another column of the row, use the LOV's Cascading LOV Parent Column instead.
 
+### G12 / L26 Buttons in REGION_POSITION_03 on a normal page (never shown, no error)
+- **Cause:** the generator put the Buttons region in `REGION_POSITION_03`, the dialog footer, as on the app's modal
+  dialogs (page 20). Page 54 is a normal page with the Standard page template, which has no position 03, so APEX
+  silently leaves the region out.
+- **Fix:** on a normal page put the buttons region in the body, last (no `p_plug_display_point`, after the form
+  regions), template Buttons Container. Use `REGION_POSITION_03` only on `p_page_mode` MODAL / NON_MODAL pages (or a
+  page template that has that position, e.g. a right column). pagecheck G12 flags it on a page with no dialog mode
+  and no `p_step_template`.
+
 ## Template for a new lesson
 
 ```

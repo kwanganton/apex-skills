@@ -168,6 +168,16 @@ CASES = [
                                "  'info', wwv_flow_string.join(wwv_flow_t_varchar2(\n    '<div>,\n"
                                "    '')))).to_clob\n") + END,
      {'G11'}),
+    ('G12 buttons in the dialog footer of a normal page',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Period'\n);\n"
+     + plug('Buttons', ",p_plug_display_point=>'REGION_POSITION_03'\n") + END, {'G12'}),
+    ('G12 not: the same region on a modal dialog',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Period'\n,p_page_mode=>'MODAL'\n);\n"
+     + plug('Buttons', ",p_plug_display_point=>'REGION_POSITION_03'\n") + END, set()),
+    ('G12 not: a page with its own template (it may have a right column at 03)',
+     HEAD + page() + plug('Side', ",p_plug_display_point=>'REGION_POSITION_03'\n") + END, set()),
+    ('G12 not: buttons in the body of a normal page',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Period'\n);\n" + plug('Buttons') + END, set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

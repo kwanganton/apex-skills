@@ -41,6 +41,10 @@ Rules (each is a lesson in lessons.md):
       quoted string followed by "," or "))" (or by a next line starting ||', as APEX splits long strings): its closing quote is missing (e.g. a JavaScript line "var x = ''a'',"
       written without the export's own closing "'"), so the string runs on into the next line and the import fails
       with PLS-00103 (APP app 103 page 2 version 20261214_0857, caught by the parse check, 14 Dec 2026).
+  G12 a region in REGION_POSITION_03 on a normal page that uses the app's default page template (no p_page_mode of a
+      dialog, no p_step_template): 03 is the footer of a dialog (where dialog buttons go); the Standard page template
+      has no such position, so the region and its buttons are never shown, with no error (APP app 127 page 54, 15 Dec
+      2026: "where is the create btn"). Put the buttons region in the body, or in a position the template has.
 """
 import re
 import sys
@@ -196,6 +200,15 @@ def check_file(path, text):
                                              'or smart filter: write the lookup without it (e.g. where id = (select '
                                              'max(id) ...)), or the search cuts the query (ORA-00907)'))
         previous.append((proc, body, body_orig))
+    # G12: a dialog-footer region (REGION_POSITION_03) on a normal page with the default (Standard) page template
+    page_call = next((b for pr, _, b in previous if pr.endswith('create_page')), None)
+    if (page_call is not None and not re.search(r"p_page_mode=>'(MODAL|NON_MODAL)'", page_call)
+            and 'p_step_template=>' not in page_call):
+        for pr, _, b in previous:
+            if pr.endswith('create_page_plug') and "p_plug_display_point=>'REGION_POSITION_03'" in b:
+                findings.append(('G12', f'create_page_plug {name_of(b)}'.strip(),
+                                 'REGION_POSITION_03 is the footer of a dialog; this normal page (Standard template) '
+                                 'has no such position, so the region is never shown: put it in the body'))
     # G9: every map layer's value column must be in its map region's own SQL query (APEX adds min / max of each
     # value column to that query). Map: layer -> p_map_region_id -> create_map_region p_region_id -> the region.
     plugs, maps = {}, {}
