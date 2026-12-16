@@ -563,6 +563,37 @@ its body. **Fix:** give one of them another name; a package is usually named for
 for what it holds.
 
 
+## E28: an aggregate next to a scalar subquery, no GROUP BY
+
+**Why it fails.** Without GROUP BY, a select list that has an aggregate (MAX, COUNT, SUM ...) makes the query one
+group, and every other item must then be an aggregate or a constant. A scalar subquery `(select ...)` is neither, so
+Oracle refuses the statement with ORA-00937 "not a single-group group function", whether the two are separate columns
+or joined with `||`. In PL/SQL it compiles (the SQL is checked when it runs), so it fails at run time, every time; an
+exception handler can hide it completely.
+
+```sql
+-- wrong
+select to_char(max(l.updated), 'YYYYMMDDHH24MISS') || '.' || count(l.id) || '.'
+       || (select count(p.id) from passenger p where p.trip_id = l_trip)
+  into l_parts
+  from location l
+ where l.trip_id = l_trip;
+-- right: two queries, joined after
+select to_char(max(l.updated), 'YYYYMMDDHH24MISS') || '.' || count(l.id)
+  into l_parts
+  from location l
+ where l.trip_id = l_trip;
+select count(p.id) into l_pax from passenger p where p.trip_id = l_trip;
+l_parts := l_parts || '.' || l_pax;
+```
+
+**Read:** each query level's select list (to its FROM) at its own bracket depth: an aggregate call there and a
+`(select` there, and no GROUP BY at that level. **Not flagged:** an aggregate inside the subquery (`(select count(*)
+...)`), a subquery inside the aggregate (`max((select ...))`), an analytic `count(*) over (...)`, `IN` / `EXISTS`
+subqueries, a query with GROUP BY. **Fix:** two SELECTs, or the aggregate in an inline view
+(`select x.n, (select ...) from (select count(*) n from t) x`), or the GROUP BY that is meant.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

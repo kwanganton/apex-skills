@@ -62,6 +62,8 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E25 MAX / MIN of a LOB selected INTO a BLOB / CLOB variable: ORA-00932 inconsistent datatypes at run time
   E26 APEX_ZIP.GET_FILES assigned to a variable not of type APEX_ZIP.T_FILES: PLS-00382 expression is of wrong type
   E27 one name created as two kinds of object in a script (a table and a package): ORA-00955 at install
+  E28 an aggregate (MAX, COUNT ...) next to a scalar subquery in one select list with no GROUP BY: ORA-00937 not a
+      single-group group function, every time it runs (APP DRV_JOB_API.CHANGE_TOKEN, failing since November)
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -648,6 +650,11 @@ NOT_A_DECLARATION = {'type', 'subtype', 'cursor', 'pragma', 'procedure', 'functi
                      'loop', 'case', 'declare', 'lock', 'set', 'forall', 'package', 'create', 'exception', 'when'}
 
 
+# aggregate functions for E28 (an analytic use, with OVER, is not one)
+AGGREGATES = {'count', 'sum', 'min', 'max', 'avg', 'listagg', 'stddev', 'variance', 'median', 'json_arrayagg',
+              'json_objectagg', 'xmlagg', 'collect', 'any_value'}
+
+
 def check_guidelines(clean, where, line_of, raw=None):
     """Rules E15-E20 and W11-W19 (10 Dec 2026). Each one is a guideline of the Trivadis PL/SQL & SQL
     Coding Guidelines (Apache 2.0, the rule set dbLinter checks), named by its G- number; only the ones that catch real
@@ -694,6 +701,49 @@ def check_guidelines(clean, where, line_of, raw=None):
         if m and any(re.fullmatch(r'\s*\d+\s*', item) for item in m.group(1).split(',')):
             add(pos + m.start(), 'E17', 'GROUP BY with a number groups by that constant, not by the column in that '
                                         'place (ORA-00979 or one group): name the columns or expressions')
+    # E28 (15 Dec 2026, APP DRV_JOB_API.CHANGE_TOKEN: the driver app's refresh check failed on every call since
+    #      at least 27 Nov): an aggregate (MAX, COUNT ...) and a scalar subquery "(select ...)" side by side in one
+    #      select list, with no GROUP BY at that query level. Oracle refuses it with ORA-00937 not a single-group
+    #      group function, whether they are separate columns or joined with ||. Not caught: an aggregate inside the
+    #      subquery, a subquery inside the aggregate (both one level down), an analytic "count(*) over (...)".
+    #      Fix: two SELECTs (or wrap the aggregate part in an inline view), or add the GROUP BY that is meant.
+    for pos, text in levels:
+        sel = re.search(r'\bselect\b', text, re.I)
+        if not sel:
+            continue
+        frm = re.search(r'\bfrom\b', text[sel.end():], re.I)
+        end = sel.end() + frm.start() if frm else len(text)
+        if re.search(r'\bgroup\s+by\b', text, re.I):
+            continue
+        # the select list as written (nested brackets not blanked), scanned at its own bracket depth 0
+        lst = clean[pos + sel.end():pos + end]
+        agg = sub = None
+        depth = 0
+        for i, ch in enumerate(lst):
+            if ch == '(':
+                if depth == 0:
+                    before = re.search(r'([a-z_][\w$#]*)\s*$', lst[:i], re.I)
+                    if re.match(r'\(\s*select\b', lst[i:], re.I) and not (before and before.group(1).lower()
+                                                                           in ('in', 'exists', 'any', 'all', 'some')):
+                        sub = sub if sub is not None else i
+                    elif before and before.group(1).lower() in AGGREGATES:
+                        # its closing bracket: analytic when OVER follows
+                        d, j = 0, i
+                        while j < len(lst):
+                            d += 1 if lst[j] == '(' else -1 if lst[j] == ')' else 0
+                            if d == 0:
+                                break
+                            j += 1
+                        if not re.match(r'\s*over\b', lst[j + 1:], re.I):
+                            agg = agg if agg is not None else i - len(before.group(1))
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+        if agg is not None and sub is not None:
+            add(pos + sel.end() + min(agg, sub), 'E28',
+                'an aggregate (MAX, COUNT ...) and a scalar subquery side by side in one select list with no GROUP BY: '
+                'ORA-00937 not a single-group group function every time it runs. Use two SELECTs, or move the '
+                'aggregate into an inline view')
     # E18 (G-5030): a user exception named like a predefined one ("no_data_found exception;") hides the real one:
     #      a WHEN NO_DATA_FOUND handler in that scope then never catches Oracle's
     for m in re.finditer(r'(?<![\w.$#])(' + PREDEFINED_EXCEPTIONS + r')\s+exception\s*;', clean, re.I):

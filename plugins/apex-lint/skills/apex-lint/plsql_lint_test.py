@@ -459,6 +459,16 @@ GUIDE_CASES = [
     ('E24', "declare l_rows clob; n number; begin l_rows := n || 'x' || l_rows; end;", False),
     ('E24', "declare l_rows varchar2(4000); n number; begin l_rows := l_rows || 'x' || n; end;", False),
     ('E24', "declare l_rows clob; l_name varchar2(100); begin l_rows := l_rows || 'x' || l_name; end;", False),
+    # E28 aggregate next to a scalar subquery, no GROUP BY (15 Dec 2026, APP DRV_JOB_API.CHANGE_TOKEN: ORA-00937)
+    ('E28', "select max(l.updated) || '.' || (select count(p.id) from p where p.r = 1) into x from l;", True),
+    ('E28', 'select count(*), (select a from u where rownum = 1) into n, y from t;', True),
+    ('E28', 'select (select count(*) from u) into n from t;', False),
+    ('E28', 'select max((select 1 from dual)) into n from t;', False),
+    ('E28', 'select a, count(*), (select b from u where u.a = t.a) into x, n, y from t group by a;', False),
+    ('E28', 'select count(*) over (), (select b from u) into n, y from t;', False),
+    ('E28', 'select count(*) into n from t where a in (select a from u);', False),
+    ('E28', 'select max(a) into x from t where b = (select max(b) from t);', False),
+    ('E28', 'for r in (select x.n, (select 1 from dual) y from (select count(*) n from t) x) loop null; end loop;', False),
     # E25 MAX / MIN of a LOB into a LOB variable (15 Dec 2026, BizSmart page 180: ORA-00932 got BLOB)
     ('E25', "declare l_logo blob; begin select max(logo) into l_logo from t where id = 1; end;", True),
     ('E25', "declare l_n number; l_doc clob; begin select count(*), min(body) into l_n, l_doc from t; end;", True),
