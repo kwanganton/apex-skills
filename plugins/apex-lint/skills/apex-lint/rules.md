@@ -619,6 +619,24 @@ tables, a function from another file (its tables are not known here). **Fix:** c
 statement and use a variable.
 
 
+## E30: DBMS_LOB.SUBSTR of a whole LOB
+
+**Why it fails.** `DBMS_LOB.SUBSTR` returns a VARCHAR2 (CLOB) or RAW (BLOB), at most 32,767 in PL/SQL. Asked for the
+whole LOB, or for more than 32,767, it fails with ORA-06502 as soon as the LOB is longer. It compiles and works on
+short test data.
+
+```sql
+-- wrong: the base64 of a Word file is hundreds of thousands of characters
+l_docx := apex_web_service.clobbase642blob(dbms_lob.substr(l_tpl, dbms_lob.getlength(l_tpl), l_comma + 1));
+-- right: SUBSTR of a CLOB gives a CLOB
+l_docx := apex_web_service.clobbase642blob(substr(l_tpl, l_comma + 1));
+```
+
+**Read:** `DBMS_LOB.SUBSTR(x, DBMS_LOB.GETLENGTH(...) | LENGTH(...) | a number over 32767, ...)`. **Not flagged:** a
+small literal amount. **Fix:** `SUBSTR(lob, start)` (CLOB in, CLOB out), or `DBMS_LOB.COPY` / `APPEND` into a
+temporary LOB.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

@@ -272,6 +272,13 @@ Newest lessons are added at the end of their section.
   always come back to the same record. pagecheck G13 flags a branch to its own page without an item when the page's
   key item is per request only and the page does not set it itself.
 
+### L28 A canvas cannot read a picture from S3's address (photo editing in the browser)
+- **Cause:** a browser lets a page read a picture's pixels only from its own site or one that allows it (CORS).
+- **Fix:** send the picture from the app itself: a Before Header process on a request (here LICENCE_PHOTO_IMG) that
+  streams the blob with `wpg_docload` and stops the engine; the button carries that same-site URL
+  (`apex_page.get_url(... p_request => ...)`). Also: build such editors as the page's usual jQuery UI dialog (focus
+  kept inside, Escape), with arrow keys as well as dragging.
+
 ## Template for a new lesson
 
 ```

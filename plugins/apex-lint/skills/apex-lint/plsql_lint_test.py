@@ -505,6 +505,12 @@ GUIDE_CASES = [
     ('E25', "declare l_logo blob; begin select logo into l_logo from t where id = 1; end;", False),
     ('E25', "declare l_key varchar2(400); begin select max(k) into l_key from t; end;", False),
     ('E25', "declare l_n number; l_doc clob; begin select max(id), body into l_n, l_doc from t; end;", False),
+    # E30 DBMS_LOB.SUBSTR of a whole LOB (17 Dec 2026, APP LICENCE_API, caught before install)
+    ('E30', "declare c clob; b blob; begin b := apex_web_service.clobbase642blob(dbms_lob.substr(c, dbms_lob.getlength(c), 5)); end;", True),
+    ('E30', "declare c clob; v varchar2(100); begin v := dbms_lob.substr(c, 40000, 1); end;", True),
+    ('E30', "declare c clob; v varchar2(100); begin v := dbms_lob.substr(c, 150, 1); end;", False),
+    ('E30', "declare c clob; d clob; begin d := substr(c, 5); end;", False),
+    ('E30', "declare b blob; r raw(4); begin r := dbms_lob.substr(b, 4, 17); end;", False),
     # E26 APEX_ZIP.GET_FILES into a variable of another type (15 Dec 2026, BizSmart BZ_PRINT: PLS-00382)
     ('E26', "declare l_files apex_t_varchar2; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", True),
     ('E26', "declare l_files apex_zip.t_files; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", False),
