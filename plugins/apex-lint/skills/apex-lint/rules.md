@@ -594,6 +594,31 @@ subqueries, a query with GROUP BY. **Fix:** two SELECTs, or the aggregate in an 
 (`select x.n, (select ...) from (select count(*) n from t) x`), or the GROUP BY that is meant.
 
 
+## E29: a function that reads table T, called inside DML on T
+
+**Why it fails.** A PL/SQL function called from an UPDATE / DELETE / INSERT / MERGE may not query the table that
+statement is changing: Oracle stops it with ORA-04091 "table is mutating, trigger/function may not see it". It
+compiles; it fails at run time, every time that statement runs.
+
+```sql
+-- wrong: default_template selects from REGISTRATION
+update registration
+   set licence_template = case when p_code = default_template(p_id) then null else p_code end
+ where id = p_id;
+-- right: work it out first, use the variable
+l_default := default_template(p_id);
+update registration
+   set licence_template = case when p_code = l_default then null else p_code end
+ where id = p_id;
+```
+
+**Read:** the functions defined in the same file and the tables each one reads (FROM / JOIN), including through the
+other functions of the file it calls; then each UPDATE / DELETE / INSERT / MERGE up to its `;`: a call to one of those
+functions that reads the statement's table is flagged. **Not flagged:** built-in functions, a function reading other
+tables, a function from another file (its tables are not known here). **Fix:** call the function before the
+statement and use a variable.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

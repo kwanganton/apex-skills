@@ -384,6 +384,36 @@ for text_, want in E27_CASES:
         failed += 1
         print('FAIL E27', want, text_[:60], findings)
 CASES += E27_CASES
+# E29 a function reading T called inside DML on T (17 Dec 2026, APP LICENCE_API.SET_TEMPLATE: ORA-04091)
+E29_CASES = [
+    ("create or replace package body k as\n function d (p in number) return varchar2 is l varchar2(9); begin\n"
+     " select max(a) into l from registration where id = p; return l; end d;\n"
+     " procedure s (p in number) is begin\n update registration set b = d(p) where id = p;\n end s;\nend k;\n/\n", True),
+    # through another function of the package
+    ("create or replace package body k as\n function d (p in number) return varchar2 is l varchar2(9); begin\n"
+     " select max(a) into l from t join registration r on r.id = t.id; return l; end d;\n"
+     " function e (p in number) return varchar2 is begin return d(p); end e;\n"
+     " procedure s (p in number) is begin\n delete from registration where b = e(p);\n end s;\nend k;\n/\n", True),
+    # the fix: worked out first
+    ("create or replace package body k as\n function d (p in number) return varchar2 is l varchar2(9); begin\n"
+     " select max(a) into l from registration where id = p; return l; end d;\n"
+     " procedure s (p in number) is l varchar2(9); begin\n l := d(p);\n update registration set b = l where id = p;\n"
+     " end s;\nend k;\n/\n", False),
+    # a function reading another table
+    ("create or replace package body k as\n function d (p in number) return varchar2 is l varchar2(9); begin\n"
+     " select max(a) into l from licence_templates where id = p; return l; end d;\n"
+     " procedure s (p in number) is begin\n update registration set b = d(p) where id = p;\n end s;\nend k;\n/\n", False),
+    # built-in functions in the DML
+    ("create or replace package body k as\n procedure s (p in number) is begin\n"
+     " update registration set b = nvl(trim(c), 'x'), d = sysdate where id = p;\n end s;\nend k;\n/\n", False),
+]
+for text_, want in E29_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'E29' for f in findings) != want:
+        failed += 1
+        print('FAIL E29', want, text_[:60], findings)
+CASES += E29_CASES
 # E15-E20, W11-W19 (10 Dec 2026, from the Trivadis guidelines that dbLinter checks; code inside BEGIN ... END)
 GUIDE_CASES = [
     # E15 ROWNUM and ORDER BY in the same query level (G-3185)

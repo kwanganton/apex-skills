@@ -64,6 +64,8 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E27 one name created as two kinds of object in a script (a table and a package): ORA-00955 at install
   E28 an aggregate (MAX, COUNT ...) next to a scalar subquery in one select list with no GROUP BY: ORA-00937 not a
       single-group group function, every time it runs (APP DRV_JOB_API.CHANGE_TOKEN, failing since November)
+  E29 a function of the same package / script that reads table T, called inside an UPDATE / DELETE / INSERT / MERGE on
+      T: ORA-04091 table is mutating at run time (APP LICENCE_API.SET_TEMPLATE, 17 Dec 2026). Work it out first
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -1175,12 +1177,59 @@ def lint_object_file(path, text):
                              f'one namespace, so the second fails with ORA-00955 name is already used by an existing '
                              f'object. Give one of them another name'))
         kinds.setdefault(name, kind)
+    # E29 (17 Dec 2026, APP LICENCE_API.SET_TEMPLATE: "update registration set licence_template = case when p_code =
+    #     default_template(p_registration_id) ...", and DEFAULT_TEMPLATE selects from REGISTRATION: ORA-04091 table
+    #     APP.REGISTRATION is mutating, trigger/function may not see it, on every call from page 41). A PL/SQL function
+    #     called from a DML statement may not read the table that statement changes. Read: the functions defined in this
+    #     file and the tables each one reads (FROM / JOIN, also through the other functions it calls here), then every
+    #     UPDATE / DELETE / INSERT / MERGE up to its ';': a call to one of them that reads the target table is flagged.
+    # (line numbers counted in the text without comments: removing a comment keeps its line break)
+    check_mutating(no_comments, str(path), lambda p: no_comments.count('\n', 0, p) + 1)
     # views (12 Dec 2026): a CREATE VIEW up to its ';' at a line end is SQL, so only the SQL rules can find something
     # in it (e.g. E22, ORA-12704 in a view's CASE); before, views were never read
     for m in re.finditer(r'(?im)^[ \t]*create\s+(?:or\s+replace\s+)?(?:(?:no)?force\s+)?(?:editionable\s+)?view\b', text):
         end = re.search(r';[ \t]*$', text[m.start():], re.M)
         unit = text[m.start(): m.start() + (end.end() if end else len(text) - m.start())]
         check_plsql(unit, str(path), lambda p, base=m.start(): line_at(base + p))
+
+
+def check_mutating(text, where, line_at):
+    """E29: a function of this file that reads table T, called inside DML on T (ORA-04091 at run time).
+    text: the script with comments blanked (positions kept); where / line_at: for the findings."""
+    # 1. each function body (FUNCTION name ... IS / AS ... END name;) and the tables it reads
+    reads, calls = {}, {}
+    for m in re.finditer(r'(?is)\bfunction\s+(\w+)\b[^;]*?\breturn\b[^;]*?\b(?:is|as)\b', text):
+        name = m.group(1).lower()
+        end = re.search(r'(?is)\bend\s+' + re.escape(m.group(1)) + r'\s*;', text[m.end():])
+        if not end:
+            continue
+        body = text[m.end(): m.end() + end.start()]
+        reads.setdefault(name, set()).update(t.lower() for t in re.findall(r'(?i)\b(?:from|join)\s+(?:\w+\.)?(\w+)', body))
+        calls.setdefault(name, set()).update(c.lower() for c in re.findall(r'(?i)\b(\w+)\s*\(', body))
+    # 2. through the functions each one calls here (until nothing more is added)
+    changed = True
+    while changed:
+        changed = False
+        for f in reads:
+            for c in calls.get(f, ()):
+                if c in reads and c != f and not reads[c] <= reads[f]:
+                    reads[f] |= reads[c]
+                    changed = True
+    if not reads:
+        return
+    # 3. each DML statement on a table, up to its ';': a call to a function that reads that table
+    for m in re.finditer(r'(?i)\b(?:update|delete\s+from|delete|insert\s+into|merge\s+into)\s+(?:\w+\.)?(\w+)', text):
+        table = m.group(1).lower()
+        stop = text.find(';', m.end())
+        stmt = text[m.end(): stop if stop > 0 else len(text)]
+        for c in re.finditer(r'(?i)\b(\w+)\s*\(', stmt):
+            f = c.group(1).lower()
+            if table in reads.get(f, ()):
+                findings.append((where, line_at(m.end() + c.start()), 'E29',
+                                 f'{f.upper()} reads {table.upper()} and is called inside a DML statement on '
+                                 f'{table.upper()}: ORA-04091 table is mutating at run time. Call it first, keep the '
+                                 f'result in a variable and use the variable in the statement'))
+                break
 
 
 # a component's text value: one literal, or wwv_flow_string.join(wwv_flow_t_varchar2('...', '...')). The join is read
