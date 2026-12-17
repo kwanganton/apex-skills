@@ -49,7 +49,8 @@ Rules (each is a lesson in lessons.md):
       item is kept per request only (p_is_primary_key true, p_is_persistent 'N'): the key is gone after the redirect,
       so Create / Save open a blank new form (APP app 213 pages 131 / 141 / 151 / 171, 16 Dec 2026: "i still go
       to a new page when i click create or save"). Pass the key: f?p=&APP_ID.:131:&SESSION.::&DEBUG.::P131_ID:&P131_ID.
-      Not flagged when the page sets the key itself (":P180_ID := ..." in a process: a one-record page).
+      Not flagged when the page sets the key itself (":P180_ID := ..." or apex_util.set_session_state('P106_ID', ...)
+      in a process: a one-record page such as the user's own profile).
 """
 import re
 import sys
@@ -227,7 +228,9 @@ def check_file(path, text):
             if not (m and this_page and lost_keys):
                 continue
             # not lost when the page sets the key itself on load (e.g. :P180_ID := bz_tenant.company_id)
-            if re.search(r":" + re.escape(lost_keys[0]) + r"\s*:=", text, re.I):
+            # (or apex_util.set_session_state(''P106_ID'', :USER_ID): APP app 199 page 106, the user's own profile)
+            k = re.escape(lost_keys[0])
+            if re.search(r":" + k + r"\s*:=|set_session_state\s*\(\s*'+" + k + r"'+", text, re.I):
                 continue
             # f?p parts: app:page:session:request:debug:clear cache:item names:item values
             fp = m.group(1).split(':')
