@@ -279,6 +279,14 @@ Newest lessons are added at the end of their section.
   (`apex_page.get_url(... p_request => ...)`). Also: build such editors as the page's usual jQuery UI dialog (focus
   kept inside, Escape), with arrow keys as well as dragging.
 
+### L29 The web firewall refuses an AJAX call holding a data URL (photo saves fail with 403)
+- **Cause:** the canvas picture was sent as `canvas.toDataURL()`, a data URL starting `data:image/jpeg;base64,`;
+  Cloudflare's managed rules take that start for script injection (tested: refused on every picture, accepted without
+  the start; plain base64 of the same picture goes through).
+- **Fix:** send only the base64 text (`toDataURL('image/jpeg', 0.9).split(',')[1]`) and let the PL/SQL accept both
+  forms (take what follows the first comma, if any). When an AJAX call fails with a whole web page and leaves no trace
+  in `apex_workspace_activity_log`, suspect the firewall: replay the call with parts of the payload left out.
+
 ## Template for a new lesson
 
 ```
