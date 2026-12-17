@@ -750,6 +750,31 @@ both. Check them by hand when adding a column.
   that receives the input larger than the column (`varchar2(32767)`), assigned in the body, so a long value reaches
   the check instead of failing with ORA-06502 in the declaration.
 
+- **A web-service read that does not raise** (17 Dec 2026, caught in review). An S3 helper's `get_object_blob`
+  returns S3's error XML as the blob on 403 / 404 instead of raising, so a download served an XML file as a `.zip`
+  and a PDF step failed with a misleading "Not a PDF". Fix: after every web-service read check
+  `apex_web_service.g_status_code = 200` and raise your own message, as for writes.
+- **High bytes written through a character-set conversion** (17 Dec 2026). `chr(226)` and other bytes over 127,
+  joined into text that is then turned into RAW from AL32UTF8, are not valid UTF-8 and come out as `?`. Fix: write
+  fixed bytes with `hextoraw('...')`.
+- **A job chain's status change not guarded** (17 Dec 2026). A background step read the status, worked, then
+  `update ... set status = 'JOINING' where id = :id`: a Cancel made in between was overwritten and the cancelled run
+  finished. Fix: every status change names the status it expects (`and status = 'RUNNING'`), and when
+  `sql%rowcount = 0` the step stops. Also: a new run must wait while the cancelled run's last job is still in
+  `user_scheduler_jobs`, if the work must be one at a time.
+- **HTML built in PL/SQL with a value left unescaped because it was "already checked"** (17 Dec 2026, security
+  review). A year validated as 4 digits on the way in was concatenated raw into HTML; a row written another way
+  would be stored XSS. Fix: `apex_escape.html` on every value concatenated into HTML, and a check constraint for the
+  format.
+- **A public procedure that opens an APEX session from its own arguments** (17 Dec 2026, security review). A
+  scheduler job's procedure took `p_app_id` and `p_username` and passed them to `apex_session.create_session`: any
+  caller could open a session as anyone. Fix: read the user from the stored row (who started it), use a constant app
+  id, and check their rights again in the new session.
+- **An AJAX error answer that returns any SQLERRM, or broken JSON** (17 Dec 2026). Errors from other packages (S3, the
+  scheduler) reached the browser as raw text; and a callback that had already started writing JSON then wrote a
+  second object on error. Fix: your own error range without its code, a fixed sentence for anything else (the full
+  text to `apex_debug`); build a long answer with `apex_json.initialize_clob_output` and print it only on success.
+
 ## Template for a new rule
 
 ```
