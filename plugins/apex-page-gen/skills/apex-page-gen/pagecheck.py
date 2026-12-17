@@ -45,6 +45,11 @@ Rules (each is a lesson in lessons.md):
       dialog, no p_step_template): 03 is the footer of a dialog (where dialog buttons go); the Standard page template
       has no such position, so the region and its buttons are never shown, with no error (APP app 127 page 54, 15 Dec
       2026: "where is the create btn"). Put the buttons region in the body, or in a position the template has.
+  G13 a branch back to its own page (f?p=&APP_ID.:<this page>:...) that passes no item, on a page whose primary-key
+      item is kept per request only (p_is_primary_key true, p_is_persistent 'N'): the key is gone after the redirect,
+      so Create / Save open a blank new form (APP app 213 pages 131 / 141 / 151 / 171, 16 Dec 2026: "i still go
+      to a new page when i click create or save"). Pass the key: f?p=&APP_ID.:131:&SESSION.::&DEBUG.::P131_ID:&P131_ID.
+      Not flagged when the page sets the key itself (":P180_ID := ..." in a process: a one-record page).
 """
 import re
 import sys
@@ -209,6 +214,27 @@ def check_file(path, text):
                 findings.append(('G12', f'create_page_plug {name_of(b)}'.strip(),
                                  'REGION_POSITION_03 is the footer of a dialog; this normal page (Standard template) '
                                  'has no such position, so the region is never shown: put it in the body'))
+    # G13: a branch back to this page that passes no item, while the page's key item lives per request only
+    if page_call is not None:
+        pm = re.search(r"\bp_id=>(\d+)", page_call)
+        this_page = pm.group(1) if pm else None
+        # the key items kept per request only (not in session state): gone after a redirect unless passed
+        lost_keys = [re.search(r"p_name=>'([^']+)'", b).group(1) for pr, _, b in previous
+                     if pr.endswith('create_page_item') and 'p_is_primary_key=>true' in b
+                     and "p_is_persistent=>'N'" in b and re.search(r"p_name=>'([^']+)'", b)]
+        for pr, _, b in previous:
+            m = re.search(r"p_branch_action=>'f\?p=([^']*)'", b) if pr.endswith('create_page_branch') else None
+            if not (m and this_page and lost_keys):
+                continue
+            # not lost when the page sets the key itself on load (e.g. :P180_ID := bz_tenant.company_id)
+            if re.search(r":" + re.escape(lost_keys[0]) + r"\s*:=", text, re.I):
+                continue
+            # f?p parts: app:page:session:request:debug:clear cache:item names:item values
+            fp = m.group(1).split(':')
+            if len(fp) > 1 and fp[1] == this_page and (len(fp) < 7 or not fp[6].strip()):
+                findings.append(('G13', f'create_page_branch {name_of(b)}'.strip(),
+                                 f'goes back to page {this_page} without {lost_keys[0]}, which is kept per request only: '
+                                 f'the page opens as a blank new form; pass it (...::{lost_keys[0]}:&{lost_keys[0]}.)'))
     # G9: every map layer's value column must be in its map region's own SQL query (APEX adds min / max of each
     # value column to that query). Map: layer -> p_map_region_id -> create_map_region p_region_id -> the region.
     plugs, maps = {}, {}

@@ -262,6 +262,16 @@ Newest lessons are added at the end of their section.
   page template that has that position, e.g. a right column). pagecheck G12 flags it on a page with no dialog mode
   and no `p_step_template`.
 
+### G13 / L27 Create / Save come back to a blank form (branch without the key item)
+- **Cause:** the form's key item (P131_ID) is kept per request only (`p_is_persistent=>'N'`, the 24.2 default for a
+  form's items), and the branch back was `f?p=&APP_ID.:131:&SESSION.::&DEBUG.:::`, with no item. The generator's
+  branch helper assumed "no cache cleared, so the key keeps its value": true only for items kept in session state.
+- **Fix:** the branch passes the key: `f?p=&APP_ID.:131:&SESSION.::&DEBUG.::P131_ID:&P131_ID.&success_msg=#SUCCESS_MSG#`
+  (the value is the item's at branch time, so a Create's returned key is used; APEX adds the checksum a protected
+  item needs). BizSmart's `branch()` takes `key_item`. User rule (CLAUDE.md): Create / Save on a normal form page
+  always come back to the same record. pagecheck G13 flags a branch to its own page without an item when the page's
+  key item is per request only and the page does not set it itself.
+
 ## Template for a new lesson
 
 ```

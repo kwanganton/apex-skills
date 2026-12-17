@@ -178,6 +178,17 @@ CASES = [
      HEAD + page() + plug('Side', ",p_plug_display_point=>'REGION_POSITION_03'\n") + END, set()),
     ('G12 not: buttons in the body of a normal page',
      HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Period'\n);\n" + plug('Buttons') + END, set()),
+    # G13: a branch back to the page without its per-request key item (APP 131, 16 Dec 2026)
+    ('G13 branch back without the key item',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.:::&success_msg=#SUCCESS_MSG#'\n);\n" + END, {'G13'}),
+    ('G13 not: the key passed in the URL',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.::P5_ID:&P5_ID.&success_msg=#SUCCESS_MSG#'\n);\n" + END, set()),
+    ('G13 not: a branch to another page (a list)',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:4:&SESSION.::&DEBUG.:::'\n);\n" + END, set()),
+    ('G13 not: the key item kept in session state',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.:::'\n);\n" + END, set()),
+    ('G13 not: the page sets its key itself (one-record page)',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_process(\n p_id=>wwv_flow_imp.id(53)\n,p_process_sql_clob=>'begin :P5_ID := 1; end;'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.:::'\n);\n" + END, set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]
