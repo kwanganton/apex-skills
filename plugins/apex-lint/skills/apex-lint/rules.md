@@ -737,6 +737,19 @@ those too and gave ~700 hits on Y/N flags and small lookup tables.
 
 ---
 
+## Review lessons (not checkable one file at a time)
+
+Mistakes a reviewer caught that span two files (a table script and the code writing to it), so the lint cannot see
+both. Check them by hand when adding a column.
+
+- **A new text column sized in bytes, checked in characters** (17 Dec 2026, caught in review).
+  `alter table registration add (certificate_qual varchar2(200))` takes the database's
+  default, bytes; the package checked `length(x) > 200`, characters. A 200-character text with an accent or a curly
+  apostrophe passed the check and then failed with a raw ORA-12899 instead of the friendly message. Fix: declare text
+  columns that take typed input as `varchar2(N char)`, or check `lengthb(x) > N`. Also declare the local variable
+  that receives the input larger than the column (`varchar2(32767)`), assigned in the body, so a long value reaches
+  the check instead of failing with ORA-06502 in the declaration.
+
 ## Template for a new rule
 
 ```
