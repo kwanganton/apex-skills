@@ -287,6 +287,14 @@ Newest lessons are added at the end of their section.
   forms (take what follows the first comma, if any). When an AJAX call fails with a whole web page and leaves no trace
   in `apex_workspace_activity_log`, suspect the firewall: replay the call with parts of the payload left out.
 
+### L30 A process that takes a number (counter, sequence) runs on requests that do not save the row
+- **Cause:** a "not in" request list written for the owner check, reused for a step with a side effect.
+- **Fix:** a process that takes a counter / sequence value (or locks one) runs on exactly the requests that save the row
+  (`:REQUEST in ('CREATE', 'SAVE')`, the same list as its validation); set the item's `trim_spaces` to BOTH and test the
+  same expression in the condition and the body. Read the counter with `select ... for update wait n` (lock held to
+  the commit), and work the number out before any UPDATE of the same table (a function reading the table inside the
+  UPDATE raises ORA-04091), never in a row trigger on that table.
+
 ## Template for a new lesson
 
 ```
