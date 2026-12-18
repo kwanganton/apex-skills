@@ -295,6 +295,13 @@ Newest lessons are added at the end of their section.
   the commit), and work the number out before any UPDATE of the same table (a function reading the table inside the
   UPDATE raises ORA-04091), never in a row trigger on that table.
 
+### L31 A `--` comment at the end of an LOV / region / report query
+- **Cause:** APEX wraps these queries (cascading refresh, the "display extra value" lookup
+  `select ... from (<query>) where r = :val`, report pagination). If the wrapper's closing text lands on the same line,
+  a single-line comment swallows it: ORA-00907 or a wrong lookup. A comment at the start is L6 (run as PL/SQL).
+- **Fix:** no `--` comment at the start or the end of a query in `p_lov`, `p_plug_source`, `p_query` and the like. Put
+  the note in the generator (a Python comment) or the versions log; inside the query use `/* ... */` between clauses.
+
 ## Template for a new lesson
 
 ```
