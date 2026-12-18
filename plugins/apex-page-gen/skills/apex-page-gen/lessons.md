@@ -338,6 +338,16 @@ Newest lessons are added at the end of their section.
   measured in Word (`Range.Information`), not the page; empty paragraphs after the pictures are 1 pt high. Check the
   page count in Word on a real download.
 
+### L37 A public form's save process with no request condition
+- **Cause:** checks tied to a request list, and the process that saves not tied to the same list.
+- **Fix:** on a public page every process that saves (form process, file upload) has a condition listing the same
+  requests as the checks; staff-only requests also need `not apex_authentication.is_public_user`.
+
+### L38 A public form's validation message that gives away what is stored
+- **Cause:** a message that depends on a table lookup, taken to be protected by the validations before it.
+- **Fix:** the validation first returns null when `apex_error.have_errors_occurred`, then takes its own limit of
+  lookups per address (`public_guard.lookup_ok('<FORM>')`), and only then reads the table.
+
 ## Template for a new lesson
 
 ```
