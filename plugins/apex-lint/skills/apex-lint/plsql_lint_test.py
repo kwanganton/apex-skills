@@ -656,5 +656,23 @@ for code, want in E23_CASES:
         failed += 1
         print('FAIL E23', want, code[:80], [f[2] for f in findings])
 CASES += E23_CASES
+# W27 a trigger created enabled in a script that checks user_errors afterwards (18 Dec 2026)
+W27_TRG = "create or replace trigger t_aiu\nafter insert on t\nfor each row\n%sbegin\n  null;\nend t_aiu;\n/\n"
+W27_CHK = "begin\n  for r in (select 1 from user_errors where name = 'T_AIU') loop p_stop; end loop;\nend;\n/\n"
+W27_CASES = [
+    (W27_TRG % '' + W27_CHK, True),
+    (W27_TRG % "when (new.a = 1)\ndeclare\n  l_n number;\n" + W27_CHK, True),
+    (W27_TRG % 'disable\n' + W27_CHK, False),
+    (W27_TRG % '', False),
+    ("create table t (id number);\n" + W27_TRG % '' + W27_CHK, False),
+    ("-- lint-ok W27: nobody uses t yet\n" + W27_TRG % '' + W27_CHK, False),
+]
+for text_, want in W27_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W27' for f in findings) != want:
+        failed += 1
+        print('FAIL W27', want, text_[:80], [f[2] for f in findings])
+CASES += W27_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)

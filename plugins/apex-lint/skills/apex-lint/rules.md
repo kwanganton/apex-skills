@@ -735,6 +735,15 @@ function-based index on `upper(email)`. Silence a meant one with `-- lint-ok W26
 **Not flagged.** NVL, and UPPER / LOWER not matched to an input (two columns, a constant): the first version flagged
 those too and gave ~700 hits on Y/N flags and small lookup tables.
 
+## W27: a trigger created enabled, checked only afterwards
+
+A script creates a trigger, then looks in USER_ERRORS and stops when it did not compile. By then the invalid trigger is
+on the table and enabled: every insert, update or delete there fails with ORA-04098 until someone fixes it, in every app.
+**Fix.** Create it with `disable` (after FOR EACH ROW, before WHEN / DECLARE / BEGIN), check USER_ERRORS, then
+`execute immediate 'alter trigger t_aiu enable'`. A package that the trigger calls has the same risk: when its script
+finds compile errors, it switches the trigger off before it stops.
+**Not flagged.** A script that does not check USER_ERRORS, and a trigger on a table created in the same script.
+
 ---
 
 ## Review lessons (not checkable one file at a time)

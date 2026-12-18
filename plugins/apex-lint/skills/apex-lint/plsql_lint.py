@@ -81,6 +81,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W24 SQLERRM / FORMAT_ERROR_STACK logged without FORMAT_ERROR_BACKTRACE (G-5080)
   W25 SELECT SYSDATE / seq.NEXTVAL INTO x FROM DUAL (G-7810)
   W26 TRUNC / TO_CHAR on a column, or UPPER / LOWER on a column matched to an input, in a WHERE / ON (PSR-105)
+  W27 a trigger created ENABLED on an existing table, in a script that checks USER_ERRORS afterwards (ORA-04098)
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1188,6 +1189,25 @@ def lint_object_file(path, text):
                              f'one namespace, so the second fails with ORA-00955 name is already used by an existing '
                              f'object. Give one of them another name'))
         kinds.setdefault(name, kind)
+    # W27 (18 Dec 2026, a trigger on a contracts table, caught in review): a script that checks USER_ERRORS after creating a
+    #     trigger stops when it did not compile, but the invalid trigger stays enabled, and every insert / update /
+    #     delete on its table fails with ORA-04098 until someone fixes it. Only such scripts, and only a trigger on a
+    #     table that this script does not create (a new table has no users yet).
+    if re.search(r'(?i)\buser_errors\b', no_comments):
+        new_tables = {n for n, kind in kinds.items() if kind == 'table'}
+        for m in re.finditer(r'(?is)^[ \t]*create\s+or\s+replace\s+(?:(?:non)?editionable\s+)?trigger\s+(?:"?\w+"?\.)?'
+                             r'"?([\w$#]+)"?(.*?)\b(?:declare|begin|compound\s+trigger)\b', no_comments, re.M):
+            on = re.search(r'(?i)\bon\s+(?:"?\w+"?\.)?"?([\w$#]+)', m.group(2))
+            if (not on or on.group(1).lower() in new_tables | {'schema', 'database'}
+                    or re.search(r'(?i)\bdisable\b', m.group(2))):
+                continue
+            line = no_comments.count('\n', 0, m.start()) + 1
+            if re.search(r'(?i)lint-ok\s+W27\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+                continue
+            findings.append((str(path), line, 'W27',
+                             f'trigger {m.group(1).upper()} is created enabled: if it does not compile, every change to '
+                             f'{on.group(1).upper()} fails with ORA-04098. Add DISABLE before WHEN / DECLARE / BEGIN, '
+                             f'check USER_ERRORS, then ALTER TRIGGER ... ENABLE'))
     # E29 (17 Dec 2026, APP LICENCE_API.SET_TEMPLATE: "update registration set licence_template = case when p_code =
     #     default_template(p_registration_id) ...", and DEFAULT_TEMPLATE selects from REGISTRATION: ORA-04091 table
     #     APP.REGISTRATION is mutating, trigger/function may not see it, on every call from page 41). A PL/SQL function
