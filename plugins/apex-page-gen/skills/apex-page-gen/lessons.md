@@ -325,6 +325,19 @@ Newest lessons are added at the end of their section.
 - **Fix:** every generated import (page, static files, shared components) starts with `apex_application_install
   .clear_all`, `set_workspace_id`, `set_application_id`, `set_schema` and `set_offset(0)` before `import_begin`.
 
+### L35 A Word template for AOP with a relationship id that is not rId<number>
+- **Cause:** the template generator added a footer with the relationship id `rIdMccFooter1`. AOP works out the ids of
+  the pictures it adds from the numbers in the existing ids; a name gives NaN.
+- **Fix:** every relationship a template generator adds has `rId` plus a number above the existing ones (`rId900`).
+  When a download will not open, unzip it and look for `rIdNaN` in `word/_rels/document.xml.rels`.
+
+### L36 Page pictures in a document: one crop box per document, single line spacing, fit the text area
+- **Cause:** crop and size worked out per page; the template paragraph kept the document's default spacing.
+- **Fix:** cut every page of one document to the same box (measure all pages first, then cut), so the text is one
+  size; the pictures' paragraph gets single spacing and no space before / after; the size limit is the text area
+  measured in Word (`Range.Information`), not the page; empty paragraphs after the pictures are 1 pt high. Check the
+  page count in Word on a real download.
+
 ## Template for a new lesson
 
 ```
