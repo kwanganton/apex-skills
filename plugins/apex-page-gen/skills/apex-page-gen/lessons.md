@@ -302,6 +302,15 @@ Newest lessons are added at the end of their section.
 - **Fix:** no `--` comment at the start or the end of a query in `p_lov`, `p_plug_source`, `p_query` and the like. Put
   the note in the generator (a Python comment) or the versions log; inside the query use `/* ... */` between clauses.
 
+### L32 Reinstalling a page deletes the saved reports users made on it
+- **Cause:** no step looked at the live page's saved reports before handing over a file that replaces it.
+- **Fix:** before handing over any page file that replaces a live page with an interactive report or grid, run
+  `@saved_reports.sql <app> <page>` (this skill's folder) as the read-only login. If it lists reports, say so in the
+  hand-over: who owns each, its columns, sort and filters, and that it will be gone after the install; offer to add
+  it to the page file as a named public report (`create_worksheet_rpt` with `p_status=>'PUBLIC'`, a report name and
+  the same columns / sort / conditions, mapped to the new column names), or let the owner know to note and rebuild it.
+  Column names the new version renames or drops must be mapped in that rebuild.
+
 ## Template for a new lesson
 
 ```
