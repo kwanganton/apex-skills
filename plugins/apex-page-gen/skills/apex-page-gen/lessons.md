@@ -311,6 +311,20 @@ Newest lessons are added at the end of their section.
   the same columns / sort / conditions, mapped to the new column names), or let the owner know to note and rebuild it.
   Column names the new version renames or drops must be mapped in that rebuild.
 
+### L33 A file the browser makes, stored as shared truth for other users
+- **Cause:** the server cannot check that a browser-made file matches its source, and the process trusted an id from
+  the browser with no tie to the page's key item or to the user's right to change the record.
+- **Fix:** prefer making the file on the server. When only the browser can make it: accept it only for the record of
+  the page's checksummed key item (`x01` must equal what the server works out from `:P_ID`) and only from a user who
+  may edit that record (the owner check); record who sent it (e.g. in the description) and show that where the result
+  is used, so it can be compared; the read process that hands out the source has the same checks.
+
+### L34 A static-file (or shared-component) script without the install reset block
+- **Cause:** the reset block of L12 was written for page files only; the static-file generator was copied from one
+  without it.
+- **Fix:** every generated import (page, static files, shared components) starts with `apex_application_install
+  .clear_all`, `set_workspace_id`, `set_application_id`, `set_schema` and `set_offset(0)` before `import_begin`.
+
 ## Template for a new lesson
 
 ```
