@@ -341,12 +341,17 @@ Newest lessons are added at the end of their section.
 ### L37 A public form's save process with no request condition
 - **Cause:** checks tied to a request list, and the process that saves not tied to the same list.
 - **Fix:** on a public page every process that saves (form process, file upload) has a condition listing the same
-  requests as the checks; staff-only requests also need `not apex_authentication.is_public_user`.
+  requests as the checks (on signed-in pages too); staff-only requests also need `not apex_authentication.is_public_user`.
 
 ### L38 A public form's validation message that gives away what is stored
 - **Cause:** a message that depends on a table lookup, taken to be protected by the validations before it.
 - **Fix:** the validation first returns null when `apex_error.have_errors_occurred`, then takes its own limit of
   lookups per address (`public_guard.lookup_ok('<FORM>')`), and only then reads the table.
+
+### L39 A column that starts being filled, used elsewhere as a record-type test
+- **Cause:** only the page being changed was searched for the column.
+- **Fix:** before a hidden or unused column starts being filled, search page regions, views, packages and jobs for it,
+  above all `is null` / `is not null` tests and e-mail recipients; fix or report each one.
 
 ## Template for a new lesson
 
