@@ -217,6 +217,107 @@ The shared menu is the pattern of a live board page; the report column around it
 first page that uses it, check the links, the menu after a refresh and after paging, a dialog closing, keyboard use and
 the phone view, then add a "Built in" line here.
 
+<a id="step-bar"></a>
+## Step bar (where a record stands: Draft, In review, Approved, Signed)
+
+The standard look for the progress of a record through fixed steps: numbered circles joined by a line, names below.
+Use it at the top of an approval window or form section whose record moves through 3 to 6 steps.
+
+**When not to use it:** for a form split over several pages, use the native *Wizard Progress* list template (the user
+moves between pages there; here the bar only shows a status). For a history with dates and names, use a Timeline.
+
+**Layout rules**
+- **The line runs from circle to circle**, coloured up to the current step and grey after it. Draw it from the centre of
+  the previous circle to the centre of this one. A piece of line per column always stops halfway between two circles.
+- **Done:** green circle with a tick. **To come:** outlined grey circle with its number.
+- **Current:** bigger (38px against 30px), bold name, and a soft ring, in the colour of its status: blue while it waits,
+  amber with "!" when someone must act again, red with "!" when it was refused, green with a tick when the step is itself
+  an achievement (Approved, Signed). Use the same colours as the status badge next to it.
+- **A hint under the name only when it applies now** ("Upload a new version" while changes are requested), never a
+  standing note that shows on every record.
+- **Colour is not the only sign:** tick, number or "!" in the circle, `aria-current="step"` on the current step, and a
+  hidden "(done)" for screen readers.
+- Theme variables only, so dark mode works; step names wrap on a phone (keep them to one or two words).
+
+**How to build it.** One function writes the bar with its own style, so every page that shows it looks the same and a
+change of look needs no page import. Call it from a *Dynamic Content* region (`return my_pkg.step_bar_html(...);`). It
+returns long HTML, so call it from PL/SQL, not from a SQL query (text over 4000 characters fails there).
+
+```
+-- The step bar. In: the step names in order; the number of the current step; its state: NOW (blue), DONE (green tick),
+-- WARN (amber "!"), STOP (red "!"); an optional hint under its name. Out: HTML. Called by: Dynamic Content regions.
+function step_bar_html(p_steps in apex_t_varchar2, p_now in pls_integer, p_state in varchar2 default 'NOW',
+                       p_hint in varchar2 default null) return varchar2 is
+    -- the style, once per bar; isolation keeps the circles under sticky page headers
+    c_css  constant varchar2(4000) := '<style>'
+        || '.step-bar{display:flex;isolation:isolate;list-style:none;margin:6px 0 16px;padding:0}'
+        || '.step-bar li{flex:1 1 0;min-width:0;margin:0;position:relative;padding:0 4px;text-align:center;font-size:13px;'
+        || 'line-height:1.3;color:var(--ut-component-text-muted-color)}'
+        || '.step-bar li+li::before{content:"";position:absolute;top:20px;left:-50%;width:100%;height:3px;'
+        || 'background:var(--ut-component-border-color)}'
+        || '.step-bar li.is-reached::before{background:var(--ut-palette-success)}'
+        || '.step-dot{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;'
+        || 'box-sizing:border-box;width:30px;height:30px;margin:6px auto 12px;border-radius:50%;font-size:14px;'
+        || 'font-weight:700;background:var(--ut-component-background-color);color:var(--ut-component-text-muted-color);'
+        || 'border:2px solid var(--ut-component-border-color)}'
+        || '.step-bar .is-now .step-dot{width:38px;height:38px;margin:2px auto 8px;font-size:17px}'
+        || '.step-bar .is-now .step-dot::after{content:"";position:absolute;inset:-7px;border-radius:50%;'
+        || 'background:inherit;opacity:.22;z-index:-1}'
+        || '.step-bar .is-done .step-dot{background:var(--ut-palette-success);border-color:var(--ut-palette-success);'
+        || 'color:var(--ut-palette-success-contrast)}'
+        || '.step-bar .st-now .step-dot{background:var(--ut-palette-info);border-color:var(--ut-palette-info);'
+        || 'color:var(--ut-palette-info-contrast)}'
+        || '.step-bar .st-warn .step-dot{background:var(--ut-palette-warning);border-color:var(--ut-palette-warning);'
+        || 'color:var(--ut-palette-warning-contrast)}'
+        || '.step-bar .st-stop .step-dot{background:var(--ut-palette-danger);border-color:var(--ut-palette-danger);'
+        || 'color:var(--ut-palette-danger-contrast)}'
+        || '.step-bar .is-done,.step-bar .is-now{color:var(--ut-component-text-default-color)}'
+        || '.step-bar .is-now{font-weight:700;font-size:14px}'
+        || '.step-bar small{display:block;font-size:12px;font-weight:400}'
+        || '</style>';
+    l_done boolean;
+    l_html varchar2(32767) := c_css || '<ol class="step-bar" aria-label="Progress">';
+begin
+    for i in 1 .. p_steps.count loop
+        -- 1. done: every step before the current one, and the current one when its state is DONE
+        l_done := i < p_now or (i = p_now and p_state = 'DONE');
+        -- 2. is-reached colours the line that leads to the step, is-now makes it bigger, st-... is its colour
+        l_html := l_html || '<li class="'
+            || case when i <= p_now then 'is-reached ' end
+            || case when l_done then 'is-done ' end
+            || case when i = p_now then 'is-now ' || case when not l_done then 'st-' || lower(p_state) end end
+            || '"' || case when i = p_now then ' aria-current="step"' end || '>'
+            -- 3. the circle: a tick, "!" or the number of the step
+            || '<span class="step-dot" aria-hidden="true">'
+            || case when l_done then '&#10003;'
+                    when i = p_now and p_state in ('WARN', 'STOP') then '!'
+                    else to_char(i) end
+            || '</span>'
+            -- 4. the name, "(done)" for screen readers, and the hint under the current step
+            || apex_escape.html(p_steps(i))
+            || case when l_done then '<span class="u-VisuallyHidden"> (done)</span>' end
+            || case when i = p_now and p_hint is not null then '<small>' || apex_escape.html(p_hint) || '</small>' end
+            || '</li>';
+    end loop;
+    return l_html || '</ol>';
+end step_bar_html;
+```
+
+Map the record's status to the call in the package that owns the status, not in the page:
+```
+return step_bar_html(
+    p_steps => apex_t_varchar2('Draft',
+                               case when l_status = 'CHANGES_REQUESTED' then 'Changes requested' else 'In review' end,
+                               'Approved', 'Signed'),
+    p_now   => case l_status when 'DRAFT' then 1 when 'APPROVED' then 3 when 'SIGNED' then 4 else 2 end,
+    p_state => case when l_status in ('APPROVED', 'SIGNED') then 'DONE' when l_status = 'CHANGES_REQUESTED' then 'WARN'
+                    else 'NOW' end,
+    p_hint  => case when l_status = 'CHANGES_REQUESTED' then 'Upload a new version' end);
+```
+An install script that holds this code needs `set define off` (the `&#10003;` tick).
+
+**Built in:** a contract approval window and form section, 19 Dec 2026 (the same design, as a function of its package).
+
 <a id="actions-menus"></a>
 ## Actions menus on regions and cards
 

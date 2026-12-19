@@ -359,6 +359,13 @@ Newest lessons are added at the end of their section.
   the right: View, Edit, Delete as icons in that order, the rest in a "⋯" menu. Layout rules and code:
   `features/other_features.md`, "Row actions in a table".
 
+### L41 A step bar whose line stops halfway between two circles
+- **Cause:** each step coloured the line of its own column, so the colour ended at a column edge, not at a circle; the
+  current step was no bigger than the others; a hint for one status showed on every record.
+- **Fix (standing look, every status bar built or changed):** the function in `features/other_features.md`, "Step bar": the
+  line runs from centre to centre, done steps have a tick, the current step is bigger with a ring in its status colour, and
+  a hint shows only while it applies.
+
 ## Template for a new lesson
 
 ```
