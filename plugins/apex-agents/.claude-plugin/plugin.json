@@ -1,0 +1,19 @@
+{
+  "name": "apex-agents",
+  "version": "1.0.0",
+  "description": "Six subagents for Oracle APEX and PL/SQL work: code review, security review, UI review, read-only database lookups, plain-language reference docs, and MaxPrint documents.",
+  "author": {
+    "name": "kwanganton"
+  },
+  "homepage": "https://github.com/kwanganton/apex-skills/tree/main/plugins/apex-agents",
+  "repository": "https://github.com/kwanganton/apex-skills",
+  "license": "MIT",
+  "keywords": [
+    "oracle",
+    "apex",
+    "plsql",
+    "subagents",
+    "code-review",
+    "security"
+  ]
+}

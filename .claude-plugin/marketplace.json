@@ -4,7 +4,7 @@
     "name": "kwanganton"
   },
   "metadata": {
-    "description": "Claude Code plugins for Oracle APEX and PL/SQL work: a PL/SQL / APEX lint and an APEX page generator method."
+    "description": "Claude Code plugins for Oracle APEX and PL/SQL work: a PL/SQL / APEX lint, an APEX page generator method, and six review and helper subagents."
   },
   "plugins": [
     {
@@ -18,6 +18,12 @@
       "source": "./plugins/apex-lint",
       "description": "Static check for Oracle PL/SQL and APEX code: catches the mistakes that otherwise show up only when an APEX page runs or a package compiles (NVL2 in PL/SQL, subqueries in conditions, = null, COMMIT in triggers ...), with the rule catalogue and tests.",
       "version": "1.0.27"
+    },
+    {
+      "name": "apex-agents",
+      "source": "./plugins/apex-agents",
+      "description": "Six subagents for Oracle APEX and PL/SQL work: code review, security review, UI review, read-only database lookups, plain-language reference docs, and MaxPrint documents.",
+      "version": "1.0.0"
     }
   ]
 }
