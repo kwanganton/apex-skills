@@ -404,6 +404,12 @@ Newest lessons are added at the end of their section.
 - **Fix:** leave it out in 26.1 files. Copy calls from an export of the target's own release. pagecheck G16 compares the two in files
   with version 2026.
 
+### G17 / L48 A filter in the row template of a template component
+- **Cause:** in `p_report_row_template` APEX fills a plain `#NAME#` only; `#NAME!FILTER#` stays as text. In the partial template
+  filters work.
+- **Fix:** plain `#NAME#` in the row template, and the attribute's own `p_escape_mode` (`ATTR` inside a quoted attribute). pagecheck G17.
+  A preview drawn by the browser does not prove a template: look at the HTML of the installed page.
+
 ## Template for a new lesson
 
 ```

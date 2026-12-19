@@ -56,6 +56,7 @@ ROW_ATTRS = [
 ]
 # the import format of each APEX release we have checked against a real export of that release
 VERSIONS = {'24.2': '2024.11.30', '26.1': '2026.03.30'}
+ESCAPES = {'STATE': 'ATTR'}          # attributes whose escape mode is not the component's usual one
 DEFAULTS = {'SHOW_VIEW': 'Y', 'SHOW_EDIT': 'Y', 'DELETE_NOTE': 'This cannot be undone.'}
 # static id, name, type: where the page puts its native actions
 ROW_POSITIONS = [('VIEW', 'View', 'LINK'), ('EDIT', 'Edit', 'LINK'), ('MORE', 'More Menu', 'TEMPLATE')]
@@ -71,7 +72,9 @@ STEP_PARTIAL = ('<span class="ps-dot" aria-hidden="true"></span>#LABEL!HTML#'
                 '{when warn/}<span class="u-VisuallyHidden"> (current step, needs attention)</span>{endcase/}'
                 '{if ?NOTE/}<span class="ps-note">#NOTE!HTML#</span>{endif/}')
 STEP_BODY = '<ol role="list" class="prog-steps #APEX$COMPONENT_CSS_CLASSES#">#APEX$ROWS#</ol>'
-STEP_ROW = '<li class="prog-step{if ?STATE/} is-#STATE!ATTR#{endif/}" #APEX$ROW_IDENTIFICATION#>#APEX$PARTIAL#</li>'
+# APEX fills a plain #NAME# in a row template but leaves #NAME!FILTER# as it stands (L48): STATE is made safe by its own
+# escape mode (ESCAPES) instead
+STEP_ROW = '<li class="prog-step{if ?STATE/} is-#STATE#{endif/}" #APEX$ROW_IDENTIFICATION#>#APEX$PARTIAL#</li>'
 STEP_ATTRS = [
     ('LABEL', 'Label', COL, True, 'VARCHAR2', 'Column with the name of the step.'),
     ('STATE', 'State', COL, True, 'VARCHAR2', 'Column with one of these, in lower case: done, todo, and for the current step now, reached (done, e.g. Approved), warn (someone must act) or stop (refused).'),
@@ -114,7 +117,7 @@ def component(new_id, apexlang, name, title, types, partial, attrs, help_text, m
     for n, (static_id, prompt, kind, required, data_types, text) in enumerate(attrs, 1):
         params = dict(id=new_id(), plugin_id=pid, attribute_scope=q('COMPONENT'), attribute_sequence=n,
                       display_sequence=n * 10, static_id=q(static_id), prompt=q(prompt), attribute_type=q(kind),
-                      is_required=str(required).lower(), escape_mode=q('ATTR' if types == 'PARTIAL' else 'HTML'))
+                      is_required=str(required).lower(), escape_mode=q(ESCAPES.get(static_id, 'ATTR' if types == 'PARTIAL' else 'HTML')))
         if data_types:
             params['column_data_types'] = q(data_types)
         params.update(lang(static_id))
@@ -158,9 +161,12 @@ def install_sql(a, stamp):
             'The steps of a process as numbered circles, one row per step.',
             report_body_template=STEP_BODY, report_row_template=STEP_ROW)),
     ] + [(f'files/{name}', static_file(new_id(), name, mime)) for name, mime in FILES.items()]
+    if a.only:                                         # the ids above stay the same whichever blocks are written
+        blocks = [b for b in blocks if b[0].endswith('/' + a.only)]
+    what = ('template components Row Actions and Progress Steps and the\n-- static files template_components.css / .js they need'
+            if not a.only else f'only {a.only}')
     out = f"""prompt --application/set_environment
--- template_components_{stamp}.sql: app {a.app} ({a.schema}), template components Row Actions and Progress Steps and the
--- static files template_components.css / .js they need. Written by gen_template_components.py: do not edit by hand.
+-- template_components_{stamp}.sql: app {a.app} ({a.schema}), {what}. Written by gen_template_components.py: do not edit by hand.
 -- Run as {a.schema} in SQL Developer (F5). Running it again replaces the same components.
 set define off verify off feedback off
 whenever sqlerror exit sql.sqlcode rollback
@@ -265,6 +271,7 @@ def main():
     p.add_argument('--schema')
     p.add_argument('--out', type=pathlib.Path, default=pathlib.Path('.'))
     p.add_argument('--release', default='24.2.4')
+    p.add_argument('--only', choices=['row_actions', 'progress_steps', *FILES], help='write one part, to replace it alone')
     p.add_argument('--preview', type=pathlib.Path)
     p.add_argument('--dark', action='store_true', help='the preview in the dark theme')
     a = p.parse_args()

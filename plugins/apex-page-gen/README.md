@@ -11,7 +11,7 @@ The skill gives Claude:
   install steps.
 - **`lessons.md`**: every generator mistake met on real installs (import failures, pages that would not open), each
   with the error you see, the cause and the fix.
-- **`pagecheck.py`**: a static check for the import-structure mistakes (rules G1-G16), with tests.
+- **`pagecheck.py`**: a static check for the import-structure mistakes (rules G1-G17), with tests.
 - **`features/`**: native APEX 24.2 features that hand-built apps often miss (workflows, approvals and the task
   inbox, search, automations, e-mail templates, data loads, background processing, actions menus, Combobox ...):
   when to suggest each one, what it replaces, and how to generate it, with calls taken from Oracle's 24.2 sample
