@@ -646,6 +646,9 @@ E23_CASES = [
      "begin\n  a;\nend;", True),
     ("declare\n  l_n number := case when 1 = 1 then 1 end;\n  procedure a is begin case l_n when 1 then null; "
      "else null; end case; end;\nbegin\n  a;\nend;", False),
+    # page code that starts with a statement is the inside of a block, not a declaration section (18 Dec 2026)
+    ("pkg.check_owner(:P1_ID);\ndeclare\n  l_n number;\nbegin\n  null;\nend;\npkg.save(:P1_ID);\n"
+     "declare\n  l_m number;\nbegin\n  null;\nend;", False),
     ("create or replace trigger t for insert on x compound trigger\n  before statement is begin null; end before "
      "statement;\n  after statement is begin null; end after statement;\nend t;", False),
 ]

@@ -398,6 +398,11 @@ def check_decl_order(clean, where, line_of):
     header resets it. Compound triggers are skipped (their timing sections are not declarations)."""
     if re.search(r'\bcompound\s+trigger\b', clean, re.I):
         return
+    # page code that starts with a statement ("pkg.check(:P1_ID); declare ... begin ... end; pkg.save(...);") is the
+    # inside of a block, not a declaration section: nothing at depth 0 is a declaration there (18 Dec 2026)
+    first_word = re.match(r'\W*(\w+)', clean)
+    if first_word and first_word.group(1).lower() not in ('create', 'declare', 'procedure', 'function', 'package', 'type'):
+        return
     stack = []                       # open BEGIN / CASE blocks
     after_body = False               # a subprogram body ended at depth 0 in this section
     stmt_start = 0                   # where the current depth-0 statement starts

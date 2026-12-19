@@ -474,7 +474,8 @@ end p;
 **Read:** BEGIN / CASE ... END pairs are walked; once a subprogram body closes at the section's level, each later
 statement there must start with PROCEDURE, FUNCTION, CURSOR, PRAGMA, BEGIN or END, until the next subprogram body
 begins its own section. **Not flagged:** forward declarations, cursors and pragmas after a body; declarations inside
-a later subprogram; compound triggers (their timing sections are skipped). **Fix:** move the declaration above the
+a later subprogram; compound triggers (their timing sections are skipped); page code that starts with a statement
+(it is the inside of a block, so a nested `declare ... end;` after another one is fine). **Fix:** move the declaration above the
 first procedure / function of that section.
 
 
