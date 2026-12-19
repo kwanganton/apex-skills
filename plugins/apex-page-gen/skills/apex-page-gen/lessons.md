@@ -242,7 +242,7 @@ Newest lessons are added at the end of their section.
   APEX page and 16px on the website. Every `rem` size, padding and gap copied from the site shrinks to 62.5%.
 - **Fix:** in an APEX stylesheet use px (1rem of the site = 16px) or `em` from a container whose font size is set in
   px; never `rem` copied from a site. Convert a copied stylesheet with one regex (`Xrem` -> `X*16px`) and set the
-  frame's own text size (`.gti-site { font-size: 17px }`, the site's body). Preview before handing over: save the live
+  frame's own text size (`.my-site { font-size: 17px }`, the site's body). Preview before handing over: save the live
   page (curl), inject the new CSS and HTML, serve it on localhost and open it in the browser.
 
 ### L25 An interactive grid column's LOV that binds its own column (`or id = :ITEM_ID`)
@@ -268,7 +268,7 @@ Newest lessons are added at the end of their section.
   branch helper assumed "no cache cleared, so the key keeps its value": true only for items kept in session state.
 - **Fix:** the branch passes the key: `f?p=&APP_ID.:131:&SESSION.::&DEBUG.::P131_ID:&P131_ID.&success_msg=#SUCCESS_MSG#`
   (the value is the item's at branch time, so a Create's returned key is used; APEX adds the checksum a protected
-  item needs). BizSmart's `branch()` takes `key_item`. User rule (CLAUDE.md): Create / Save on a normal form page
+  item needs). The generator's `branch()` helper takes `key_item`. User rule (CLAUDE.md): Create / Save on a normal form page
   always come back to the same record. pagecheck G13 flags a branch to its own page without an item when the page's
   key item is per request only and the page does not set it itself.
 
@@ -326,7 +326,7 @@ Newest lessons are added at the end of their section.
   .clear_all`, `set_workspace_id`, `set_application_id`, `set_schema` and `set_offset(0)` before `import_begin`.
 
 ### L35 A Word template for AOP with a relationship id that is not rId<number>
-- **Cause:** the template generator added a footer with the relationship id `rIdMccFooter1`. AOP works out the ids of
+- **Cause:** the template generator added a footer with the relationship id `rIdMyFooter1`. AOP works out the ids of
   the pictures it adds from the numbers in the existing ids; a name gives NaN.
 - **Fix:** every relationship a template generator adds has `rId` plus a number above the existing ones (`rId900`).
   When a download will not open, unzip it and look for `rIdNaN` in `word/_rels/document.xml.rels`.

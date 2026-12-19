@@ -365,7 +365,7 @@ for text_, want in E8_CASES:
         failed += 1
         print('FAIL E8', want, text_[:50], findings)
 CASES += E8_CASES
-# E27 one name, two kinds of object in a script (15 Dec 2026, BizSmart 25_bz_recurring.sql: ORA-00955)
+# E27 one name, two kinds of object in a script (15 Dec 2026, APP 25_bz_recurring.sql: ORA-00955)
 E27_CASES = [
     ("begin\n execute immediate q'[create table bz_x (id number)]';\nend;\n/\n"
      "create or replace package bz_x as\n procedure p;\nend bz_x;\n/\n", True),
@@ -499,7 +499,7 @@ GUIDE_CASES = [
     ('E28', 'select count(*) into n from t where a in (select a from u);', False),
     ('E28', 'select max(a) into x from t where b = (select max(b) from t);', False),
     ('E28', 'for r in (select x.n, (select 1 from dual) y from (select count(*) n from t) x) loop null; end loop;', False),
-    # E25 MAX / MIN of a LOB into a LOB variable (15 Dec 2026, BizSmart page 180: ORA-00932 got BLOB)
+    # E25 MAX / MIN of a LOB into a LOB variable (15 Dec 2026, APP page 180: ORA-00932 got BLOB)
     ('E25', "declare l_logo blob; begin select max(logo) into l_logo from t where id = 1; end;", True),
     ('E25', "declare l_n number; l_doc clob; begin select count(*), min(body) into l_n, l_doc from t; end;", True),
     ('E25', "declare l_logo blob; begin select logo into l_logo from t where id = 1; end;", False),
@@ -511,7 +511,7 @@ GUIDE_CASES = [
     ('E30', "declare c clob; v varchar2(100); begin v := dbms_lob.substr(c, 150, 1); end;", False),
     ('E30', "declare c clob; d clob; begin d := substr(c, 5); end;", False),
     ('E30', "declare b blob; r raw(4); begin r := dbms_lob.substr(b, 4, 17); end;", False),
-    # E26 APEX_ZIP.GET_FILES into a variable of another type (15 Dec 2026, BizSmart BZ_PRINT: PLS-00382)
+    # E26 APEX_ZIP.GET_FILES into a variable of another type (15 Dec 2026, APP BZ_PRINT: PLS-00382)
     ('E26', "declare l_files apex_t_varchar2; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", True),
     ('E26', "declare l_files apex_zip.t_files; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", False),
     ('E26', "declare l_files APEX_ZIP.T_FILES; b blob; begin l_files := APEX_ZIP.GET_FILES(b); end;", False),

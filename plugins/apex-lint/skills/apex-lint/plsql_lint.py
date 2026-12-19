@@ -897,7 +897,7 @@ def check_guidelines(clean, where, line_of, raw=None):
                     break
     # E25: MAX() / MIN() of a LOB (select max(logo) into l_logo, l_logo a BLOB): aggregates do not take LOBs, so the
     #      statement compiles in a page region but fails when it runs with ORA-00932 inconsistent datatypes:
-    #      expected - got BLOB. Seen 15 Dec 2026 (BizSmart page 180, the Logo region: "Error during rendering of
+    #      expected - got BLOB. Seen 15 Dec 2026 (APP page 180, the Logo region: "Error during rendering of
     #      region"). Read: the BLOB / CLOB / NCLOB variables the file declares, then each SELECT ... INTO whose
     #      select items are matched to the INTO targets by position; a MAX( / MIN( item going into a LOB variable is
     #      reported. Fix: select the column itself (one row) with an exception handler for no_data_found.
@@ -927,7 +927,7 @@ def check_guidelines(clean, where, line_of, raw=None):
                         f'no_data_found')
     # E26: APEX_ZIP.GET_FILES returns APEX_ZIP.T_FILES, its own collection type; a variable declared as another
     #      collection (APEX_T_VARCHAR2 is the usual guess) does not compile: PLS-00382 expression is of wrong type.
-    #      Seen 15 Dec 2026 (BizSmart BZ_PRINT.LOGO_IN_TEMPLATE). Read: each "x := apex_zip.get_files(" and the type
+    #      Seen 15 Dec 2026 (APP BZ_PRINT.LOGO_IN_TEMPLATE). Read: each "x := apex_zip.get_files(" and the type
     #      the file declares x with.
     for m in re.finditer(r'(?<![\w$#.])([a-z_][\w$#]*)\s*:=\s*apex_zip\s*\.\s*get_files\s*\(', clean, re.I):
         var = m.group(1)
@@ -1185,7 +1185,7 @@ def lint_object_file(path, text):
         if body and body.group(1).lower() in public:
             private = {n.lower() for n in re.findall(r'\bfunction\s+(\w+)', unit, re.I)} - public[body.group(1).lower()]
         check_plsql(unit, str(path), lambda p, base=base: line_at(base + p), private)
-    # E27 (15 Dec 2026, BizSmart 25_bz_recurring.sql: table BZ_RECURRING, then package BZ_RECURRING, ORA-00955 name is
+    # E27 (15 Dec 2026, APP 25_bz_recurring.sql: table BZ_RECURRING, then package BZ_RECURRING, ORA-00955 name is
     #     already used by an existing object): tables, views, sequences, synonyms, packages, procedures, functions,
     #     types and materialized views share one namespace per schema, so one name may be only one of them. Read: every
     #     CREATE of those kinds in the file, inside strings too (a table made by EXECUTE IMMEDIATE), comments left out;
