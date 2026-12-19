@@ -157,67 +157,121 @@ with the everyday actions as icons and the rest behind a "⋯" button.
   lined up. Hiding is only for looks: the process behind it checks the right and the row's status again.
 - **Delete** (and anything hard to undo) asks first, naming the record, with a red button that says what it does.
 - **Every icon button has a `title` and an `aria-label` naming the row** ("Edit Jane Smith"), as it has no text.
-- The column never wraps, is not sortable or filterable, and is left out of downloads. Icons are neutral grey, at least
+- The column never wraps, is not sortable or filterable, and stays out of downloads where the report type allows it. Icons are neutral grey, at least
   32px square (40px on a phone), in theme variables so dark mode works.
 - **Phone:** show only "⋯" and put View, Edit and Delete at the top of its menu.
 - Page-level buttons stay above the table: Export quiet, the one main action ("Add Customer") hot.
 
-**How to build it, by region type**
-- **Cards, Template Component reports:** native actions and an Actions menu (next section).
-- **Interactive grid:** it has its own row menu (`APEX$ROW_ACTION`); add entries to that rather than a second menu.
-- **Interactive or classic report:** native action menus do not cover these, so use one column with an HTML expression
-  and one menu shared by all rows (below), not a menu per row.
+**How to build it: the Row Actions template component** (`template_components/`, 19 Dec 2026)
 
-The query gives a ready link for each visible action (built by `apex_page.get_url`, which adds the checksum; null
-when not allowed) and the column draws them. `!ATTR` escapes a value for use inside an attribute.
-```
-p_column_html_expression =>
-<span class="row-actions">
-{if VIEW_URL/}<a class="t-Button t-Button--noLabel t-Button--icon t-Button--link" href="#VIEW_URL!ATTR#"
-  title="View" aria-label="View #CUSTOMER_NAME!ATTR#"><span class="fa fa-eye" aria-hidden="true"></span></a>{endif/}
-...the same for Edit (fa-pencil); Delete is a <button type="button" data-row-action="delete"> (fa-trash-o)...
-<button type="button" class="t-Button t-Button--noLabel t-Button--icon t-Button--link js-row-menu"
-  data-id="#CUSTOMER_ID!ATTR#" data-name="#CUSTOMER_NAME!ATTR#" data-status="#STATUS!ATTR#" aria-haspopup="menu"
-  title="More actions" aria-label="More actions for #CUSTOMER_NAME!ATTR#"><span class="fa fa-ellipsis-h" aria-hidden="true"></span></button>
-</span>
-```
-```
-// One menu for the whole report; its entries are made for the row whose button was clicked.
-let row = null;                                             // data-* values of the clicked row
-const $menu = $('<div id="rowMenu"></div>').appendTo("body").menu({
-  items: [{ type: "action", label: "Export", action: function () {} }],   // placeholder: an empty menu logs an error
-  beforeOpen: function (event, ui) {
-    const r = row, items = [];
-    items.push({ type: "action", label: "Send email", icon: "fa fa-envelope-o", action: function () { run("EMAIL", r); } });
-    if (r.status !== "ARCHIVED") {
-      items.push({ type: "separator" });
-      items.push({ type: "action", label: "Archive", icon: "fa fa-archive", action: function () { run("ARCHIVE", r); } });
-    }
-    ui.menu.items = items;
-  }
-});
-// Listens on the document, so it still works after the report refreshes or changes page.
-$(document).on("click", ".js-row-menu", function () {
-  row = this.dataset;
-  $menu.menu("toggle", $(this));                            // opens under the button, by mouse or keyboard
-});
-```
-`run` is the page's own function: it calls an AJAX process (`apex.server.process`) with the action and the row's id,
-shows the result and refreshes the report. The process has an authorization scheme and checks the id, the action and the
-row's status itself, as the browser can send anything.
-```
-.row-actions { display: inline-flex; gap: 4px; white-space: nowrap; }
-.row-actions .t-Button { min-width: 32px; min-height: 32px; color: var(--ut-component-text-muted-color); }
-@media (max-width: 640px) {
-  .row-actions > :not(.js-row-menu) { display: none; }      /* these move to the top of the menu */
-  .row-actions .js-row-menu { min-width: 40px; min-height: 40px; }
-}
-```
-The shared menu is the pattern of a live board page; the report column around it has not been installed yet. On the
-first page that uses it, check the links, the menu after a refresh and after paging, a dialog closing, keyboard use and
-the phone view, then add a "Built in" line here.
+- **Interactive reports:** our template component `ROW_ACTIONS` as the column's display type.
+- **Classic reports:** not possible. A classic report column has no template component settings and no native actions in 24.2
+  (`create_report_columns` has no `p_attributes`: PLS-00306, pagecheck G14). Make it an interactive report or a Content Row.
+- **Cards, Content Row and other template component regions:** their own native actions and menu (next section).
+- **Interactive grid:** it has its own row menu (`APEX$ROW_ACTION`); add entries to that rather than a second menu.
+
+1. Install the components once per app (also again after a change to them); the file is run as the schema owner:
+   ```
+   python -I template_components/gen_template_components.py --app 101 --workspace-id <id> --schema DEMO --out <App101/files>
+   ```
+   Then give the page (or the whole app) the two static files, with a stamp so browsers take a new version (L14):
+   `#APP_FILES#template_components.css?v=<stamp>` and `#APP_FILES#template_components.js?v=<stamp>`.
+2. The report query gives the key, the name, and a Y / N for delete. The Actions column is the key again:
+   ```
+   select customer_id, initcap(customer_name) customer_name, status, customer_id as row_actions,
+          case when status = 'DRAFT' then 'Y' else 'N' end can_delete
+   ```
+   The columns named in the attributes can be hidden ones (`HIDDEN_ESCAPE_SC`), and must be in the report's
+   `p_report_columns`. Set the Actions column to no sorting, filtering, highlighting or computing. An interactive
+   report has no setting to leave a column out of downloads: look at a CSV and an Excel download on the first page, and
+   say so if the column shows there. A report with no View or no Edit sets `'SHOW_VIEW', 'N'` / `'SHOW_EDIT', 'N'`, so no gap is kept for it;
+   `'DELETE_NOTE'` is the sentence after "Delete <name>?" (default "This cannot be undone."; change it when it can).
+   ```
+   create_worksheet_column( ... p_db_column_name=>'ROW_ACTIONS', p_column_label=>'Actions', p_allow_sorting=>'N', ...
+   ,p_display_text_as=>'TMPL_ROW_ACTIONS'
+   ,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+     'CAN_DELETE', 'CAN_DELETE', 'ROW_DATA', 'STATUS', 'ROW_ID', 'CUSTOMER_ID', 'ROW_NAME', 'CUSTOMER_NAME')).to_clob);
+   ```
+3. View, Edit and the menu are **native actions on the column**, after the report's own calls. APEX adds the checksum,
+   checks the authorization scheme, and runs the condition for each row:
+   ```
+   create_component_action(p_id=>A, p_region_id=><report>, p_ir_column_id=><Actions column>, p_position_id=><EDIT position>
+   ,p_display_sequence=>20, p_link_target_type=>'REDIRECT_PAGE'
+   ,p_link_target=>'f?p=&APP_ID.:12:&SESSION.::&DEBUG.:12:P12_ID:#CUSTOMER_ID#', p_authorization_scheme=>...);
+   create_component_action(p_id=>M, ... p_position_id=><MORE position>, p_template_id=><Menu template>
+   ,p_label=>'More actions', p_button_display_type=>'ICON', p_icon_css_classes=>'fa-ellipsis-h', p_is_hot=>false, p_show_as_disabled=>false);
+   create_comp_menu_entry(p_id=>..., p_component_action_id=>M, p_menu_entry_type=>'ENTRY', p_label=>'Archive'
+   ,p_display_sequence=>50, p_link_target_type=>'REDIRECT_URL', p_link_target=>'#action$row-action?do=ARCHIVE&ask=Archive'
+   ,p_icon_css_classes=>'fa-archive', p_condition_type=>..., p_exec_cond_for_each_row=>true);
+   ```
+   The generator's ids: component `7<app>900000800001`, Menu template `...009`, positions View `...010`, Edit `...011`,
+   More `...012`. A menu entry can link to a page like any other, or use `#action$row-action?do=<CODE>` as here; add
+   `&ask=<Verb>` when it is hard to undo: the user is asked "Archive Jane Smith?" first.
+   - **Columns and items:** on an interactive report column write columns as `#CUSTOMER_ID#` and page items as `&P1_ID.`
+     (as App Builder's own pages do). On a region's actions (cards, Content Row) columns are `&CUSTOMER_ID.`.
+   - **Only on some rows:** on the action or entry, `p_condition_type=>'EXPRESSION', p_condition_expr1=>':STATUS = ''DRAFT'''`,
+     `p_condition_expr2=>'PLSQL', p_exec_cond_for_each_row=>true`; columns are bind variables there.
+   - **No empty menu:** when every entry can be hidden on a row, put the same condition (entries joined with or) on the
+     MORE action itself, so the "⋯" goes too.
+   - **Links:** a page target or a fixed address, never a whole address out of a column (a typed `javascript:` address
+     would run); if it must be one, let the query pass only `https://` addresses. No column values in Link Attributes.
+     The checksum protects only when the target page asks for it (Arguments Must Have Checksum), and that page still
+     needs its own authorization scheme and its own check that the user may see this record.
+4. Delete, and entries with a code, raise the event `rowaction` on the region. One dynamic action (event Custom,
+   `rowaction`, on the report region) sends `this.data.action` and `this.data.id` to the server process, refreshes the
+   report and shows the answer: a success message that names the record ("Jane Smith archived"), or the plain reason
+   why not. When the row is gone after that, put the focus on the report's search field.
+5. **The server process decides.** Icons, `CAN_DELETE`, conditions and an entry's authorization scheme only hide things;
+   the browser can send any action with any id. So: a fixed list of actions, the right checked for each action, and the
+   key, the user's data scope and the status in the same statement, with an error when no row was changed. `name` and
+   `data` are for the screen only.
+   ```
+   -- Row action on a customer. In: x01 = action, x02 = customer id. Out: JSON with a message for the user.
+   -- Called by: the rowaction dynamic action of the customer list.
+   declare
+       l_id   number := to_number(apex_application.g_x02 default null on conversion error);
+       l_name customers.customer_name%type;
+   begin
+       case apex_application.g_x01
+           when 'DELETE' then
+               -- 1. the right to this action, apart from the right to open the page
+               if not apex_authorization.is_authorized('Customers: delete') then
+                   raise_application_error(-20001, 'You may not delete customers.');
+               end if;
+               -- 2. key, data scope and status together, so nothing can change in between
+               delete from customers
+                where customer_id = l_id and branch_id = :G_BRANCH_ID and status = 'DRAFT'
+               returning customer_name into l_name;
+               -- 3. no row: another branch's customer, or no longer a draft
+               if sql%rowcount = 0 then
+                   raise_application_error(-20002, 'This customer is not a draft any more, or is not yours to delete.');
+               end if;
+           else
+               raise_application_error(-20003, 'Unknown action.');
+       end case;
+       apex_json.open_object;
+       apex_json.write('message', initcap(l_name) || ' deleted.');
+       apex_json.close_object;
+   end;
+   ```
+   `:G_BRANCH_ID` stands for the app's own data scope (set on the server at sign-in, never from the page).
+
+`gen_template_components.py --preview page.html` writes a page that shows both components with APEX's own library,
+menu and theme: look at it after every change.
+
+**State of proof:** tested in a browser that way (19 Dec 2026: menu by mouse and keyboard, the questions, focus back on "⋯",
+phone 360px, dark theme), and every import parameter checked against the 24.2.4 API; **not yet installed in an app**. On
+the first page that uses it check:
+- the View and Edit icons, the menu after a refresh and after paging, a dialog closing;
+- a row named `x" onfocus="alert(1)" y='<img src=x onerror=alert(1)>` (nothing may run) and one named O'Neil (no `&#x27;` in
+  the question);
+- **running the installer again**: it replaces the component (delete and insert), and it is not known whether the actions
+  and menu entries of pages that use it survive. Try it on a test app first; until then, export the app before a re-run.
+
+Then add a "Built in" line here and keep the real calls.
 
 <a id="step-bar"></a>
+<a id="progress-steps"></a>
 ## Step bar (where a record stands: Draft, In review, Approved, Signed)
 
 The standard look for the progress of a record through fixed steps: numbered circles joined by a line, names below.
@@ -238,8 +292,31 @@ moves between pages there; here the bar only shows a status). For a history with
 - **Colour is not the only sign:** tick, number or "!" in the circle, `aria-current="step"` on the current step, and a
   hidden "(done)" for screen readers.
 - Theme variables only, so dark mode works; step names wrap on a phone (keep them to one or two words).
+- **Five steps or more on a phone** turn into a list from top to bottom; best is three or four.
+- If people act on the steps (approve, reject), a native workflow or task is the better base (`workflow_and_tasks.md`); the
+  bar then only shows where it is. Inside a report column use a THEME$BADGE ("Step 2 of 4") instead.
 
-**How to build it.** One function writes the bar with its own style, so every page that shows it looks the same and a
+**How to build it: the template component `PROGRESS_STEPS`**, installed by the same file as Row Actions (above); the page
+needs only the style sheet. A region (`p_plug_source_type=>'TMPL_PROGRESS_STEPS'`, `p_template_component_type=>'REPORT'`)
+whose query gives one row per step, in order:
+```
+select s.label,
+       -- the hint, only on the current step and only while it applies
+       case when s.seq = c.seq and c.status = 'CHANGES_REQUESTED' then 'Upload a new version' end note,
+       case when s.seq < c.seq then 'done'                                              -- steps passed
+            when s.seq > c.seq then 'todo'                                              -- steps to come
+            when c.status in ('APPROVED', 'SIGNED') then 'reached'                      -- current, and an achievement
+            when c.status = 'CHANGES_REQUESTED' then 'warn'                             -- someone must act
+            when c.status = 'REFUSED' then 'stop' else 'now' end state
+  from ... order by s.seq
+```
+`STATE` is in lower case, as above. Attributes `'LABEL', 'LABEL', 'NOTE', 'NOTE', 'STATE', 'STATE'` (each names a column), and
+one `create_region_column` per column, as in sample strategic-planner page 141. Its green is the theme's made a quarter
+darker, as the white tick is hard to see on the light green of some kits. Same state of proof as Row Actions: not yet
+installed in an app.
+
+**Where the component cannot be used** (the bar is part of HTML that PL/SQL already writes, or the app does not have the
+component yet): one function writes the bar with its own style, so every page that shows it looks the same and a
 change of look needs no page import. Call it from a *Dynamic Content* region (`return my_pkg.step_bar_html(...);`). It
 returns long HTML, so call it from PL/SQL, not from a SQL query (text over 4000 characters fails there).
 

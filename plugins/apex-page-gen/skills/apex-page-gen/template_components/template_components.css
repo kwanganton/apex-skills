@@ -1,0 +1,71 @@
+/* template_components.css: the look of the Row Actions and Progress Steps template components (19 Dec 2026).
+   Loaded by every page that uses one of them (static application file). Theme variables only, so light and dark
+   both work; sizes in px because APEX's root font is 10px. */
+
+/* ---- Row Actions: icons, then the "more" button, on one line ---- */
+.row-actions { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* every icon has the same square; a gap keeps the place of an action the row does not allow */
+.row-actions .ra-btn, .row-actions .ra-gap { box-sizing: border-box; width: 32px; height: 32px; flex: none; }
+.row-actions .ra-btn { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: var(--ut-component-text-muted-color); cursor: pointer;
+  text-decoration: none; }
+.row-actions .ra-btn:hover { background: var(--ut-component-highlight-background-color, rgba(128, 128, 128, .15));
+  color: var(--ut-component-text-default-color); }
+.row-actions .ra-btn:focus-visible { outline: 2px solid var(--ut-focus-outline-color, currentColor); outline-offset: 1px; }
+.row-actions .ra-delete:hover { color: var(--ut-palette-danger); }
+/* fingers need bigger targets: on a touch screen of any size the buttons and the menu's entries are 40px high */
+@media (pointer: coarse), (max-width: 640px) {
+  .row-actions .ra-btn, .row-actions .ra-gap { width: 40px; height: 40px; }
+  .ra-menu .a-Menu-inner { min-height: 40px; }
+  .ra-menu .a-Menu-labelContainer, .ra-menu .a-Menu-statusCol, .ra-menu .a-Menu-accel { align-self: center; }
+}
+/* on a phone the icons move into the menu (a row without a menu keeps them), and the column stays in sight at the
+   right edge while a wide report scrolls under it */
+@media (max-width: 640px) {
+  .row-actions.has-menu .ra-icon, .row-actions .ra-gap { display: none; }
+  td:has(> .row-actions), table:has(td:last-child > .row-actions) th:last-child { position: sticky; right: 0; z-index: 1; background-color: var(--ut-component-background-color); }
+}
+
+/* ---- Progress Steps: numbered circles joined by a line ----
+   The green is the theme's, made a quarter darker, so the white tick can be seen in themes with a light green. */
+.prog-steps { --ps-green: color-mix(in srgb, var(--ut-palette-success) 75%, #000); }
+.prog-steps { display: flex; isolation: isolate; list-style: none; margin: 6px 0 16px; padding: 0; counter-reset: ps; }
+.prog-step { flex: 1 1 0; min-width: 0; margin: 0; padding: 0 4px; position: relative; counter-increment: ps;
+  text-align: center; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere;
+  color: var(--ut-component-text-muted-color); }
+/* the line from the step before; coloured once this step is reached */
+.prog-step + .prog-step::before { content: ""; position: absolute; top: 20px; left: -50%; width: 100%; height: 3px;
+  background: var(--ut-component-border-color); }
+.prog-step:is(.is-done, .is-reached, .is-now, .is-warn, .is-stop)::before { background: var(--ps-green); }
+.ps-dot { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box; width: 30px; height: 30px; margin: 6px auto 12px; border-radius: 50%; font-size: 14px;
+  font-weight: 700; border: 2px solid var(--ut-component-border-color);
+  background: var(--ut-component-background-color); color: var(--ut-component-text-muted-color); }
+/* the circle shows the step's number; a tick when done or reached, "!" when someone must act or it was refused */
+.ps-dot::before { content: counter(ps); }
+.is-done .ps-dot::before, .is-reached .ps-dot::before { content: "\2713"; }
+.is-warn .ps-dot::before, .is-stop .ps-dot::before { content: "!"; }
+.is-done .ps-dot, .is-reached .ps-dot { background: var(--ps-green); border-color: var(--ps-green); color: #fff; }
+.is-now .ps-dot { background: var(--ut-palette-info); border-color: var(--ut-palette-info);
+  color: var(--ut-palette-info-contrast); }
+.is-warn .ps-dot { background: var(--ut-palette-warning); border-color: var(--ut-palette-warning);
+  color: var(--ut-palette-warning-contrast); }
+.is-stop .ps-dot { background: var(--ut-palette-danger); border-color: var(--ut-palette-danger);
+  color: var(--ut-palette-danger-contrast); }
+/* printed pages drop background colours unless told not to, which would leave a white tick on white */
+.ps-dot, .prog-step::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* the current step is bigger, with a soft ring */
+:is(.is-now, .is-reached, .is-warn, .is-stop) .ps-dot { width: 38px; height: 38px; margin: 2px auto 8px; font-size: 17px; }
+:is(.is-now, .is-reached, .is-warn, .is-stop) .ps-dot::after { content: ""; position: absolute; inset: -7px; border-radius: 50%;
+  background: inherit; opacity: .22; z-index: -1; }
+.prog-step:is(.is-done, .is-now, .is-reached, .is-warn, .is-stop) { color: var(--ut-component-text-default-color); }
+.prog-step:is(.is-now, .is-reached, .is-warn, .is-stop) { font-weight: 700; font-size: 14px; }
+.ps-note { display: block; font-size: 12px; font-weight: 400; }
+/* five or more steps on a phone: a list from top to bottom, so no word is cut */
+@media (max-width: 640px) {
+  .prog-steps:has(> :nth-child(5)) { display: block; }
+  .prog-steps:has(> :nth-child(5)) .prog-step { min-height: 48px; padding: 12px 0 0 52px; text-align: left; }
+  .prog-steps:has(> :nth-child(5)) .prog-step::before { top: -27px; left: 18px; width: 3px; height: 54px; }
+  .prog-steps:has(> :nth-child(5)) .ps-dot { position: absolute; top: 6px; left: 4px; margin: 0; }
+  .prog-steps:has(> :nth-child(5)) :is(.is-now, .is-reached, .is-warn, .is-stop) .ps-dot { top: 2px; left: 0; margin: 0; }
+}

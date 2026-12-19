@@ -191,6 +191,16 @@ CASES = [
      HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_process(\n p_id=>wwv_flow_imp.id(53)\n,p_process_sql_clob=>'begin :P5_ID := 1; end;'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.:::'\n);\n" + END, set()),
     ('G13 not: the page sets its key with set_session_state (own profile)',
      HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_process(\n p_id=>wwv_flow_imp.id(53)\n,p_process_sql_clob=>'apex_util.set_session_state(''''P5_ID'''', :USER_ID);'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.:5::'\n);\n" + END, set()),
+    # G14: a template component in a classic report column (19 Dec 2026)
+    ('G14 template component in a classic report column',
+     HEAD + page() + plug('List') + "wwv_flow_imp_page.create_report_columns(\n p_id=>wwv_flow_imp.id(61)\n,p_column_alias=>'ROW_ACTIONS'\n,p_display_as=>'TMPL_ROW_ACTIONS'\n);\n" + END, {'G14'}),
+    ('G14 not: a plain classic report column',
+     HEAD + page() + plug('List') + "wwv_flow_imp_page.create_report_columns(\n p_id=>wwv_flow_imp.id(61)\n,p_column_alias=>'NAME'\n,p_display_as=>'PLAIN_TEXT'\n,p_attribute_01=>'x'\n);\n" + END, set()),
+    # G15: a value that keeps its quotes inside an attribute of a plug-in template (19 Dec 2026)
+    ('G15 STRIPHTML inside an attribute',
+     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'<b title=\"#LABEL!STRIPHTML#\">#LABEL!STRIPHTML#</b>'\n);\nend;\n/\n", {'G15'}),
+    ('G15 not: ATTR inside, RAW outside an attribute',
+     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'<a href=\"#URL!ATTR#\" #URL_ATTR!RAW#>#LABEL!STRIPHTML#</a>'\n);\nend;\n/\n", set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

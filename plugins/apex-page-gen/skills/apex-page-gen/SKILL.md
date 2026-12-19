@@ -155,6 +155,27 @@ Use 24.2 features only (Oracle's samples on branch 24.2, not later branches). Co
 `sample_calls.py` (never from memory, G3); ids stay plain numbers in your own blocks (L1) and shared components run
 in REPLACE mode (L2).
 
+## 4c. A custom component: reuse before building
+
+Before making a template component, plug-in or other custom piece, look in this order, and say in one or two lines what
+was found:
+1. **APEX itself:** a native 24.2 component or theme template component (`features/README.md`, the samples).
+2. **Ours:** `template_components/` (Row Actions, Progress Steps).
+3. **apex.world:** https://apex.world/ords/f?p=100:700, Plug-ins, Filters: pick the plug-in type (Template Component,
+   Region, Item, Dynamic Action), then Report View, which lists them all with a GitHub link. Check:
+   the licence (MIT or similar; none means no reuse), the APEX version (24.2 or lower; many new ones need 26.x), whether
+   it works where it is needed (`p_supported_component_types` PARTIAL for a report column), the last update, and what
+   its PL/SQL and JavaScript do (calls to other sites, SQL built from input). Read it before it is installed.
+4. **Build our own** only when nothing fits; a good idea from 3 may still be used, with credit and its licence notice.
+
+A reused plug-in is installed from the author's file, unchanged, after the app owner agrees; note its name, version, licence and link
+in the app's reference doc. A new component of ours goes in `template_components/`, so every app can have it.
+
+Looked at so far (19 Dec 2026): *Simple Menu Popup* 1.0 (domi089, MIT, 2023): a native menu in a report column, no icons
+beside it; it showed that a partial can hold native actions, which Row Actions now uses. *Pretius Button Builder* 23.2.2
+(MIT, 2024): one styled button per column, no menu. No stepper among the 50 newest of 52 template components
+(*Vertical Timeline* 1.1 is the nearest, not read).
+
 ## 5. Lessons at a glance (details and fixes in `lessons.md`)
 
 | # | The mistake | Fails with |

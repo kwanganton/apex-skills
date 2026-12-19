@@ -356,13 +356,15 @@ Newest lessons are added at the end of their section.
 ### L40 Several actions per row: icons plus a "⋯" menu, not a row of links
 - **Cause:** each action added as its own link column or text button: wide rows, and no clear order.
 - **Fix (standing rule, every page built or changed):** when a row has two or more actions, use one Actions column on
-  the right: View, Edit, Delete as icons in that order, the rest in a "⋯" menu. Layout rules and code:
+  the right: View, Edit, Delete as icons in that order, the rest in a "⋯" menu. In an interactive report that is the
+  `ROW_ACTIONS` template component (`template_components/`), not pasted HTML; a classic report cannot hold it (G14). Rules and calls:
   `features/other_features.md`, "Row actions in a table".
 
 ### L41 A step bar whose line stops halfway between two circles
 - **Cause:** each step coloured the line of its own column, so the colour ended at a column edge, not at a circle; the
   current step was no bigger than the others; a hint for one status showed on every record.
-- **Fix (standing look, every status bar built or changed):** the function in `features/other_features.md`, "Step bar": the
+- **Fix (standing look, every status bar built or changed):** the `PROGRESS_STEPS` template component, or the
+  function where that cannot be used (`features/other_features.md`, "Step bar"): the
   line runs from centre to centre, done steps have a tick, the current step is bigger with a ring in its status colour, and
   a hint shows only while it applies.
 
@@ -373,6 +375,22 @@ Newest lessons are added at the end of their section.
 - **Fix:** the status change itself checks every needed field in the database, with the form's show / hide conditions, and names the
   empty ones. When copying rules from a page, search the page file for code that wraps the function (e.g. `x.list = function`), not only
   the .js file. A default for a region hidden on create goes in the insert trigger.
+
+### G14 / L43 A template component in a classic report column
+- **Cause:** in 24.2 `create_report_columns` has no `p_attributes` (only `p_attribute_01` to `15`): PLS-00306; and
+  `create_component_action` has no parent parameter for a classic report column.
+- **Fix:** an interactive report or a Content Row region. pagecheck G14 flags `p_attributes` or a `TMPL_` display type there.
+
+### L44 The text of a link becomes the label of every menu entry
+- **Cause:** an action added to `apex.actions` with `label: null`: APEX fills the label from any link to
+  `#action$<name>`, and a menu entry that uses the action shows the action's label instead of its own.
+- **Fix:** give a shared action `label: ""`. Take the row from the menu button APEX passes as the action's second value, not
+  from a variable, so a link elsewhere on the page cannot act on the last opened row.
+
+### G15 / L45 `!STRIPHTML` or `!RAW` inside an attribute of a template
+- **Cause:** STRIPHTML removes tags, not quotes: a typed name `x" onfocus="..."` would leave the attribute and run script.
+- **Fix:** `!ATTR` for every value inside an attribute's quotes. pagecheck G15 flags the other two in a plug-in's templates
+  (the bare `#X_ATTR!RAW#` that APEX itself fills is right).
 
 ## Template for a new lesson
 

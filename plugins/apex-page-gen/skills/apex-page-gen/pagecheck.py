@@ -51,6 +51,11 @@ Rules (each is a lesson in lessons.md):
       to a new page when i click create or save"). Pass the key: f?p=&APP_ID.:131:&SESSION.::&DEBUG.::P131_ID:&P131_ID.
       Not flagged when the page sets the key itself (":P180_ID := ..." or apex_util.set_session_state('P106_ID', ...)
       in a process: a one-record page such as the user's own profile).
+  G14 a template component in a classic report column (create_report_columns with p_attributes, or a TMPL_ value in
+      p_display_as): 24.2 has no p_attributes there (PLS-00306) and no native actions on such a column (19 Dec 2026,
+      found in review). Use an interactive report or a Content Row region.
+  G15 !STRIPHTML or !RAW inside a quoted attribute of a plug-in's template (title="#LABEL!STRIPHTML#"): neither removes
+      quotes, so a typed value can add an event handler and run script (19 Dec 2026, found in review). Use !ATTR.
 """
 import re
 import sys
@@ -205,6 +210,14 @@ def check_file(path, text):
                 findings.append(('G8', comp, 'FETCH FIRST / NEXT in the query of a region filtered by a faceted search '
                                              'or smart filter: write the lookup without it (e.g. where id = (select '
                                              'max(id) ...)), or the search cuts the query (ORA-00907)'))
+        # G14: a template component in a classic report column
+        if proc.endswith('create_report_columns') and ('p_attributes' in names or re.search(r"p_display_as=>'TMPL_", body_orig)):
+            findings.append(('G14', comp, 'a classic report column cannot hold a template component: use an interactive '
+                                          'report or a Content Row region'))
+        # G15: a value inside a quoted attribute of a plug-in template that keeps its quotes
+        if re.search(r'create_plugin(_act_template)?$', proc):
+            for m in re.finditer(r'=\s*"[^"<>]*?(#[A-Z0-9_$]+!(?:STRIPHTML|RAW)#)', body_orig):
+                findings.append(('G15', comp, f'{m.group(1)} inside an attribute: write !ATTR, the others keep quotes'))
         previous.append((proc, body, body_orig))
     # G12: a dialog-footer region (REGION_POSITION_03) on a normal page with the default (Standard) page template
     page_call = next((b for pr, _, b in previous if pr.endswith('create_page')), None)
