@@ -201,6 +201,17 @@ CASES = [
      "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'<b title=\"#LABEL!STRIPHTML#\">#LABEL!STRIPHTML#</b>'\n);\nend;\n/\n", {'G15'}),
     ('G15 not: ATTR inside, RAW outside an attribute',
      "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'<a href=\"#URL!ATTR#\" #URL_ATTR!RAW#>#LABEL!STRIPHTML#</a>'\n);\nend;\n/\n", set()),
+    # G16: the session state data type of a region column in a 26.1 file (19 Dec 2026)
+    ('G16 session state type on a display column, 26.1',
+     "-- p_version_yyyy_mm_dd=>'2026.03.30'\n" + HEAD + page() + plug('List') + "wwv_flow_imp_page.create_region_column(\n p_id=>wwv_flow_imp.id(63)\n,p_name=>'LABEL'\n,p_session_state_data_type=>'VARCHAR2'\n,p_display_sequence=>10\n);\n" + END, {'G16'}),
+    ('G16 item type without a session state type, 26.1',
+     "-- p_version_yyyy_mm_dd=>'2026.03.30'\n" + HEAD + page() + plug('List') + "wwv_flow_imp_page.create_region_column(\n p_id=>wwv_flow_imp.id(63)\n,p_name=>'LABEL'\n,p_item_type=>'NATIVE_HIDDEN'\n,p_display_sequence=>10\n);\n" + END, {'G16'}),
+    ('G16 not: both, 26.1',
+     "-- p_version_yyyy_mm_dd=>'2026.03.30'\n" + HEAD + page() + plug('List') + "wwv_flow_imp_page.create_region_column(\n p_id=>wwv_flow_imp.id(63)\n,p_name=>'LABEL'\n,p_session_state_data_type=>'VARCHAR2'\n,p_item_type=>'NATIVE_HIDDEN'\n,p_display_sequence=>10\n);\n" + END, set()),
+    ('G16 not: neither, 26.1',
+     "-- p_version_yyyy_mm_dd=>'2026.03.30'\n" + HEAD + page() + plug('List') + "wwv_flow_imp_page.create_region_column(\n p_id=>wwv_flow_imp.id(63)\n,p_name=>'LABEL'\n,p_display_sequence=>10\n);\n" + END, set()),
+    ('G16 not: a display column in a 24.2 file',
+     HEAD + page() + plug('List') + "wwv_flow_imp_page.create_region_column(\n p_id=>wwv_flow_imp.id(63)\n,p_name=>'LABEL'\n,p_session_state_data_type=>'VARCHAR2'\n,p_display_sequence=>10\n);\n" + END, set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

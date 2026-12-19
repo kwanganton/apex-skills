@@ -311,7 +311,7 @@ select s.label,
   from ... order by s.seq
 ```
 `STATE` is in lower case, as above. Attributes `'LABEL', 'LABEL', 'NOTE', 'NOTE', 'STATE', 'STATE'` (each names a column), and
-one `create_region_column` per column, as in sample strategic-planner page 141. Its green is the theme's made a quarter
+one `create_region_column` per column, as in sample strategic-planner page 141 (on 26.1 without `p_session_state_data_type`: G16). Its green is the theme's made a quarter
 darker, as the white tick is hard to see on the light green of some kits. Same state of proof as Row Actions: not yet
 installed in an app.
 

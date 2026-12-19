@@ -398,6 +398,12 @@ Newest lessons are added at the end of their section.
 - **Fix:** disable fields after that event has finished: `apex.jQuery(document).one('apexreadyend', function () { setTimeout(function () { ... }, 0); });`
   (`apexreadyend` alone is too early: the theme's own handler runs after yours). Check by clicking the eye in a clean browser.
 
+### G16 / L47 A display column with a session state data type on APEX 26.1
+- **Cause:** 26.1 stores `p_session_state_data_type` only for a column with `p_item_type` (an editable grid column). A column
+  that is only shown (Content Row, template component) must have neither; 24.2 exports write it on every column.
+- **Fix:** leave it out in 26.1 files. Copy calls from an export of the target's own release. pagecheck G16 compares the two in files
+  with version 2026.
+
 ## Template for a new lesson
 
 ```

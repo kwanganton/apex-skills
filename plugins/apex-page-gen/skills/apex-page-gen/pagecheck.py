@@ -56,6 +56,9 @@ Rules (each is a lesson in lessons.md):
       found in review). Use an interactive report or a Content Row region.
   G15 !STRIPHTML or !RAW inside a quoted attribute of a plug-in's template (title="#LABEL!STRIPHTML#"): neither removes
       quotes, so a typed value can add an event handler and run script (19 Dec 2026, found in review). Use !ATTR.
+  G16 a region column of an APEX 26.1 file with p_session_state_data_type but no p_item_type, or the reverse: ORA-02290
+      REGION_COL_SS at import, rolled back (19 Dec 2026). 24.2 exports do write it on a display column, so a call copied
+      from a 24.2 sample fails on 26.1.
 """
 import re
 import sys
@@ -218,6 +221,11 @@ def check_file(path, text):
         if re.search(r'create_plugin(_act_template)?$', proc):
             for m in re.finditer(r'=\s*"[^"<>]*?(#[A-Z0-9_$]+!(?:STRIPHTML|RAW)#)', body_orig):
                 findings.append(('G15', comp, f'{m.group(1)} inside an attribute: write !ATTR, the others keep quotes'))
+        # G16: 26.1 wants the session state data type on editable columns (with an item type) and only there
+        if proc.endswith('create_region_column') and re.search(r"p_version_yyyy_mm_dd=>'202[6-9]", text):
+            if ('p_session_state_data_type' in names) != ('p_item_type' in names):
+                findings.append(('G16', comp, 'p_session_state_data_type and p_item_type go together in 26.1: a column that '
+                                              'is only shown has neither'))
         previous.append((proc, body, body_orig))
     # G12: a dialog-footer region (REGION_POSITION_03) on a normal page with the default (Standard) page template
     page_call = next((b for pr, _, b in previous if pr.endswith('create_page')), None)
