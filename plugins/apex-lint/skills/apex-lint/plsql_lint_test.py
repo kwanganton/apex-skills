@@ -649,6 +649,12 @@ E23_CASES = [
     # page code that starts with a statement is the inside of a block, not a declaration section (18 Dec 2026)
     ("pkg.check_owner(:P1_ID);\ndeclare\n  l_n number;\nbegin\n  null;\nend;\npkg.save(:P1_ID);\n"
      "declare\n  l_m number;\nbegin\n  null;\nend;", False),
+    # page code: a DECLARE block, then statements and another block (18 Dec 2026)
+    ("declare\n  l_n number;\nbegin\n  null;\nexception when others then return;\nend;\npkg.save(:P1_ID);\n"
+     "declare\n  l_m number;\nbegin\n  null;\nend;", False),
+    # still caught: in a DECLARE block, after a subprogram that has its own variables and a nested one
+    ("declare\n  procedure a is\n    l_n number;\n    function b return number is begin return 1; end b;\n  begin\n"
+     "    l_n := b;\n  end a;\n  l_x number;\nbegin\n  a;\nend;", True),
     ("create or replace trigger t for insert on x compound trigger\n  before statement is begin null; end before "
      "statement;\n  after statement is begin null; end after statement;\nend t;", False),
 ]

@@ -403,6 +403,10 @@ def check_decl_order(clean, where, line_of):
     first_word = re.match(r'\W*(\w+)', clean)
     if first_word and first_word.group(1).lower() not in ('create', 'declare', 'procedure', 'function', 'package', 'type'):
         return
+    # code that starts with DECLARE: when that block's own END is reached its declarations are over, and in page code
+    # plain statements may follow ("declare ... begin ... end; pkg.save(...); declare ... end;"), so the walk stops there
+    is_block = bool(first_word and first_word.group(1).lower() == 'declare')
+    open_subs = 0                    # subprograms whose header was read and whose body has not ended yet
     stack = []                       # open BEGIN / CASE blocks
     after_body = False               # a subprogram body ended at depth 0 in this section
     stmt_start = 0                   # where the current depth-0 statement starts
@@ -439,9 +443,16 @@ def check_decl_order(clean, where, line_of):
             if stack:
                 opened = stack.pop()
                 if opened == 'begin' and not stack:
+                    if is_block and not open_subs:
+                        return       # the DECLARE block itself ended
+                    open_subs = max(open_subs - 1, 0)
                     after_body = True
                     closing = True
             continue
+        if word in ('procedure', 'function') and not stack:
+            # a header with a body says IS / AS before its ';' (a forward declaration does not)
+            if re.match(r'[^;]*?\b(is|as)\b', clean[tok.end():], re.I):
+                open_subs += 1
         if word in ('begin', 'case'):
             stack.append(word)
             continue
