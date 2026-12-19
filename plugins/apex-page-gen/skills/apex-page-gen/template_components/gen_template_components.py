@@ -1,5 +1,5 @@
 """
-gen_template_components.py: installs our own template components in an APEX 24.2 app (19 Dec 2026).
+gen_template_components.py: installs our own template components in an APEX 24.2 or 26.1 app (19 Dec 2026).
 
 What:   writes one install file for one app with
           - template component ROW_ACTIONS ("Row Actions"): View / Edit / Delete icons and a "more" menu, used as the
@@ -54,6 +54,8 @@ ROW_ATTRS = [
     ('SHOW_EDIT', 'Edit Icon', 'CHECKBOX', False, None, 'Off when the report has no Edit action, so its place is not kept.'),
     ('DELETE_NOTE', 'Delete Note', 'TEXT', False, None, 'Sentence after the delete question, e.g. This cannot be undone.'),
 ]
+# the import format of each APEX release we have checked against a real export of that release
+VERSIONS = {'24.2': '2024.11.30', '26.1': '2026.03.30'}
 DEFAULTS = {'SHOW_VIEW': 'Y', 'SHOW_EDIT': 'Y', 'DELETE_NOTE': 'This cannot be undone.'}
 # static id, name, type: where the page puts its native actions
 ROW_POSITIONS = [('VIEW', 'View', 'LINK'), ('EDIT', 'Edit', 'LINK'), ('MORE', 'More Menu', 'TEMPLATE')]
@@ -90,11 +92,19 @@ def call(proc, **params):
     return f'wwv_flow_imp_shared.{proc}(\n ' + '\n,'.join(f'p_{k}=>{v}' for k, v in params.items()) + '\n);\n'
 
 
-def component(new_id, name, title, types, partial, attrs, help_text, menu=None, positions=(), **templates):
-    """The calls that create one template component, its attributes, and its menu template and action positions."""
+def camel(name):
+    """A name as APEXlang (26.1) writes it: ROW_ACTIONS or "Row Actions" becomes rowActions."""
+    words = re.split(r'[ _]+', name.lower())
+    return words[0] + ''.join(w.capitalize() for w in words[1:])
+
+
+def component(new_id, apexlang, name, title, types, partial, attrs, help_text, menu=None, positions=(), **templates):
+    """The calls that create one template component, its attributes, and its menu template and action positions.
+    APEXLANG: True for APEX 26.1, whose exports also give every part an APEXlang name."""
+    lang = lambda text: {'apexlang_name': q(camel(text))} if apexlang else {}
     pid = new_id()
     out = call('create_plugin', id=pid, plugin_type=q('TEMPLATE COMPONENT'),
-               theme_id="nvl(wwv_flow_application_install.get_theme_id, '')", name=q(name), display_name=q(title),
+               theme_id="nvl(wwv_flow_application_install.get_theme_id, '')", name=q(name), display_name=q(title), **lang(name),
                supported_component_types=q(types),
                image_prefix=f"nvl(wwv_flow_application_install.get_static_plugin_file_prefix('TEMPLATE COMPONENT','{name}'),'')",
                partial_template=q(partial), default_escape_mode=q('HTML'), translate_this_template='false',
@@ -107,14 +117,16 @@ def component(new_id, name, title, types, partial, attrs, help_text, menu=None, 
                       is_required=str(required).lower(), escape_mode=q('ATTR' if types == 'PARTIAL' else 'HTML'))
         if data_types:
             params['column_data_types'] = q(data_types)
+        params.update(lang(static_id))
         if static_id in DEFAULTS:
             params['default_value'] = q(DEFAULTS[static_id])
         out += call('create_plugin_attribute', **params, is_translatable='false', help_text=q(text))
     if menu:
-        out += call('create_plugin_act_template', id=new_id(), plugin_id=pid, name=q('Menu'), type=q('MENU'), template=q(menu))
+        out += call('create_plugin_act_template', id=new_id(), plugin_id=pid, name=q('Menu'),
+                    **(dict(lang('Menu'), static_id=q('menu')) if apexlang else {}), type=q('MENU'), template=q(menu))
     for n, (static_id, title_, kind) in enumerate(positions, 1):
         out += call('create_plugin_act_position', id=new_id(), plugin_id=pid, name=q(title_), static_id=q(static_id),
-                    display_sequence=n * 10, type=q(kind))
+                    display_sequence=n * 10, type=q(kind), **lang(static_id))
     return out
 
 
@@ -132,15 +144,17 @@ def install_sql(a, stamp):
     """The whole install file for one app."""
     ids = iter(range(800001, 800900))                 # our block of the shared components' ids (page 900)
     new_id = lambda: f'wwv_flow_imp.id({int(f"7{a.app:03d}900{next(ids):09d}")})'
-    env = (f" p_version_yyyy_mm_dd=>'2024.11.30'\n,p_release=>'{a.release}'\n,p_default_workspace_id=>{a.workspace_id}\n"
+    version = VERSIONS[a.release.rsplit('.', 1)[0]]
+    apexlang = version >= '2026'
+    env = (f" p_version_yyyy_mm_dd=>'{version}'\n,p_release=>'{a.release}'\n,p_default_workspace_id=>{a.workspace_id}\n"
            f",p_default_application_id=>{a.app}\n,p_default_id_offset=>0\n,p_default_owner=>'{a.schema}'\n")
     blocks = [
         ('plugins/template_component/row_actions', component(
-            new_id, 'ROW_ACTIONS', 'Row Actions', 'PARTIAL', ROW_PARTIAL, ROW_ATTRS,
+            new_id, apexlang, 'ROW_ACTIONS', 'Row Actions', 'PARTIAL', ROW_PARTIAL, ROW_ATTRS,
             'View, Edit and Delete icons and a menu with the other actions of a report row.',
             menu=ROW_MENU, positions=ROW_POSITIONS)),
         ('plugins/template_component/progress_steps', component(
-            new_id, 'PROGRESS_STEPS', 'Progress Steps', 'PARTIAL:REPORT', STEP_PARTIAL, STEP_ATTRS,
+            new_id, apexlang, 'PROGRESS_STEPS', 'Progress Steps', 'PARTIAL:REPORT', STEP_PARTIAL, STEP_ATTRS,
             'The steps of a process as numbered circles, one row per step.',
             report_body_template=STEP_BODY, report_row_template=STEP_ROW)),
     ] + [(f'files/{name}', static_file(new_id(), name, mime)) for name, mime in FILES.items()]
@@ -260,6 +274,8 @@ def main():
         return
     if not (a.app and a.workspace_id and a.schema):
         p.error('--app, --workspace-id and --schema are needed')
+    if a.release.rsplit('.', 1)[0] not in VERSIONS:
+        p.error(f'release {a.release} is not checked yet: compare an export of it and add it to VERSIONS')
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M')
     dest = a.out / f'template_components_{stamp}.sql'
     with dest.open('x', encoding='utf-8', newline='\n') as f:       # 'x': never overwrite a file
