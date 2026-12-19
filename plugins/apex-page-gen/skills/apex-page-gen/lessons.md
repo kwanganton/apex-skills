@@ -392,6 +392,12 @@ Newest lessons are added at the end of their section.
 - **Fix:** `!ATTR` for every value inside an attribute's quotes. pagecheck G15 flags the other two in a plug-in's templates
   (the bare `#X_ATTR!RAW#` that APEX itself fills is right).
 
+### L46 A password field disabled while the page loads loses its show-password eye
+- **Cause:** page code disabled the fields in `DOMContentLoaded` (until a security check passed). The theme connects the eye's
+  click inside APEX's `apexreadyend` event, and only for a field that is not disabled then; enabling it later does not repair it.
+- **Fix:** disable fields after that event has finished: `apex.jQuery(document).one('apexreadyend', function () { setTimeout(function () { ... }, 0); });`
+  (`apexreadyend` alone is too early: the theme's own handler runs after yours). Check by clicking the eye in a clean browser.
+
 ## Template for a new lesson
 
 ```

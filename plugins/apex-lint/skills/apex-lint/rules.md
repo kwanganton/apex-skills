@@ -785,6 +785,11 @@ both. Check them by hand when adding a column.
   second object on error. Fix: your own error range without its code, a fixed sentence for anything else (the full
   text to `apex_debug`); build a long answer with `apex_json.initialize_clob_output` and print it only on success.
 
+**A compile-error check that is never reached (19 Dec 2026, a fix run over 18 schemas).** `execute immediate` of a
+`create or replace` package, procedure, function, trigger or view raises ORA-24344 when the unit compiles with errors, so
+a check of USER_ERRORS / DBA_ERRORS after it (and the "put the old version back" step) is skipped. Wrap the call in its own block and let only
+that error through: `exception when others then if sqlcode != -24344 then raise; end if;`, then check the errors view.
+
 ## Template for a new rule
 
 ```
