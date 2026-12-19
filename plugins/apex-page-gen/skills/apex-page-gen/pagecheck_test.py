@@ -212,11 +212,15 @@ CASES = [
      "-- p_version_yyyy_mm_dd=>'2026.03.30'\n" + HEAD + page() + plug('List') + "wwv_flow_imp_page.create_region_column(\n p_id=>wwv_flow_imp.id(63)\n,p_name=>'LABEL'\n,p_display_sequence=>10\n);\n" + END, set()),
     ('G16 not: a display column in a 24.2 file',
      HEAD + page() + plug('List') + "wwv_flow_imp_page.create_region_column(\n p_id=>wwv_flow_imp.id(63)\n,p_name=>'LABEL'\n,p_session_state_data_type=>'VARCHAR2'\n,p_display_sequence=>10\n);\n" + END, set()),
-    # G17: a filter in a row template (19 Dec 2026)
-    ('G17 filter in the row template',
-     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#LABEL!HTML#'\n,p_report_row_template=>'<li class=\"is-#STATE!ATTR#\">#APEX$PARTIAL#</li>'\n,p_api_version=>1\n);\nend;\n/\n", {'G17'}),
-    ('G17 not: plain name in the row template, filter in the partial',
-     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#LABEL!HTML#'\n,p_report_row_template=>'<li class=\"is-#STATE#\">#APEX$PARTIAL#</li>'\n,p_api_version=>1\n);\nend;\n/\n", set()),
+    # G17: a column value in a row template (19 Dec 2026)
+    ('G17 column value in the row template',
+     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#STATE#'\n,p_report_row_template=>'<li class=\"is-#STATE#\">#APEX$PARTIAL#</li>'\n,p_api_version=>1\n);\nwwv_flow_imp_shared.create_plugin_attribute(\n p_id=>wwv_flow_imp.id(63)\n,p_static_id=>'STATE'\n,p_attribute_type=>'SESSION STATE VALUE'\n);\nend;\n/\n", {'G17'}),
+    ('G17 column value with a filter in the row template',
+     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#STATE#'\n,p_report_row_template=>'<li class=\"is-#STATE!ATTR#\">#APEX$PARTIAL#</li>'\n,p_api_version=>1\n);\nwwv_flow_imp_shared.create_plugin_attribute(\n p_id=>wwv_flow_imp.id(63)\n,p_static_id=>'STATE'\n,p_attribute_type=>'SESSION STATE VALUE'\n);\nend;\n/\n", {'G17'}),
+    ('G17 not: a fixed setting (Text) in the row template',
+     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#STATE#'\n,p_report_row_template=>'<li class=\"is-#STATE#\">#APEX$PARTIAL#</li>'\n,p_api_version=>1\n);\nwwv_flow_imp_shared.create_plugin_attribute(\n p_id=>wwv_flow_imp.id(63)\n,p_static_id=>'STATE'\n,p_attribute_type=>'TEXT'\n);\nend;\n/\n", set()),
+    ('G17 not: the column value in the partial only',
+     "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#STATE#'\n,p_report_row_template=>'#APEX$PARTIAL#'\n,p_api_version=>1\n);\nwwv_flow_imp_shared.create_plugin_attribute(\n p_id=>wwv_flow_imp.id(63)\n,p_static_id=>'STATE'\n,p_attribute_type=>'SESSION STATE VALUE'\n);\nend;\n/\n", set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

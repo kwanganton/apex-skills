@@ -56,25 +56,25 @@ ROW_ATTRS = [
 ]
 # the import format of each APEX release we have checked against a real export of that release
 VERSIONS = {'24.2': '2024.11.30', '26.1': '2026.03.30'}
-ESCAPES = {'STATE': 'ATTR'}          # attributes whose escape mode is not the component's usual one
 DEFAULTS = {'SHOW_VIEW': 'Y', 'SHOW_EDIT': 'Y', 'DELETE_NOTE': 'This cannot be undone.'}
 # static id, name, type: where the page puts its native actions
 ROW_POSITIONS = [('VIEW', 'View', 'LINK'), ('EDIT', 'Edit', 'LINK'), ('MORE', 'More Menu', 'TEMPLATE')]
 
 # ---- PROGRESS_STEPS --------------------------------------------------------------------------------------------------
 # The number, the tick and the "!" are drawn by the style sheet; the hidden words say the same to a screen reader.
-STEP_PARTIAL = ('<span class="ps-dot" aria-hidden="true"></span>#LABEL!HTML#'
+STEP_STATES = ('done', 'reached', 'todo', 'stop', 'now', 'warn')
+STEP_PARTIAL = ('<li class="prog-step {case STATE/}' + ''.join(f'{{when {s}/}}is-{s}' for s in STEP_STATES) + '{endcase/}">'
+                '<span class="ps-dot" aria-hidden="true"></span>#LABEL!HTML#'
                 '{case STATE/}{when done/}<span class="u-VisuallyHidden"> (done)</span>'
                 '{when reached/}<span class="u-VisuallyHidden"> (current step, done)</span>'
                 '{when todo/}<span class="u-VisuallyHidden"> (not started)</span>'
                 '{when stop/}<span class="u-VisuallyHidden"> (current step, refused)</span>'
                 '{when now/}<span class="u-VisuallyHidden"> (current step)</span>'
                 '{when warn/}<span class="u-VisuallyHidden"> (current step, needs attention)</span>{endcase/}'
-                '{if ?NOTE/}<span class="ps-note">#NOTE!HTML#</span>{endif/}')
+                '{if ?NOTE/}<span class="ps-note">#NOTE!HTML#</span>{endif/}</li>')
 STEP_BODY = '<ol role="list" class="prog-steps #APEX$COMPONENT_CSS_CLASSES#">#APEX$ROWS#</ol>'
-# APEX fills a plain #NAME# in a row template but leaves #NAME!FILTER# as it stands (L48): STATE is made safe by its own
-# escape mode (ESCAPES) instead
-STEP_ROW = '<li class="prog-step{if ?STATE/} is-#STATE#{endif/}" #APEX$ROW_IDENTIFICATION#>#APEX$PARTIAL#</li>'
+# The whole <li> is in the partial: APEX does not fill a column's value in the row template (G17)
+STEP_ROW = '#APEX$PARTIAL#'
 STEP_ATTRS = [
     ('LABEL', 'Label', COL, True, 'VARCHAR2', 'Column with the name of the step.'),
     ('STATE', 'State', COL, True, 'VARCHAR2', 'Column with one of these, in lower case: done, todo, and for the current step now, reached (done, e.g. Approved), warn (someone must act) or stop (refused).'),
@@ -117,7 +117,7 @@ def component(new_id, apexlang, name, title, types, partial, attrs, help_text, m
     for n, (static_id, prompt, kind, required, data_types, text) in enumerate(attrs, 1):
         params = dict(id=new_id(), plugin_id=pid, attribute_scope=q('COMPONENT'), attribute_sequence=n,
                       display_sequence=n * 10, static_id=q(static_id), prompt=q(prompt), attribute_type=q(kind),
-                      is_required=str(required).lower(), escape_mode=q(ESCAPES.get(static_id, 'ATTR' if types == 'PARTIAL' else 'HTML')))
+                      is_required=str(required).lower(), escape_mode=q('ATTR' if types == 'PARTIAL' else 'HTML'))
         if data_types:
             params['column_data_types'] = q(data_types)
         params.update(lang(static_id))

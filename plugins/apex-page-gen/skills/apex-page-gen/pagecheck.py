@@ -59,8 +59,8 @@ Rules (each is a lesson in lessons.md):
   G16 a region column of an APEX 26.1 file with p_session_state_data_type but no p_item_type, or the reverse: ORA-02290
       REGION_COL_SS at import, rolled back (19 Dec 2026). 24.2 exports do write it on a display column, so a call copied
       from a 24.2 sample fails on 26.1.
-  G17 #NAME!FILTER# in the report row template of a template component: shown as that text (19 Dec 2026, on 26.1). Use a
-      plain #NAME# there and set the attribute's escape mode.
+  G17 #NAME# in the report row template of a template component, where NAME is a column attribute (SESSION STATE VALUE):
+      APEX prints it as it stands, with or without a filter (19 Dec 2026, on 26.1). Use it in the partial template.
 """
 import re
 import sys
@@ -175,6 +175,7 @@ def check_file(path, text):
     findings = []
     seen_page_alias = None
     previous = []                                  # (proc, body) of the calls so far, for G4
+    in_row = set()                                        # G17: the names in the row template of the last plug-in
     # the regions filtered by a faceted search or smart filter on this page (for G7)
     filtered = set(re.findall(r"p_filtered_region_id=>wwv_flow_imp\.id\((\d+)\)", text))
     for proc, body, start, body_orig in calls(text):
@@ -223,12 +224,15 @@ def check_file(path, text):
         if re.search(r'create_plugin(_act_template)?$', proc):
             for m in re.finditer(r'=\s*"[^"<>]*?(#[A-Z0-9_$]+!(?:STRIPHTML|RAW)#)', body_orig):
                 findings.append(('G15', comp, f'{m.group(1)} inside an attribute: write !ATTR, the others keep quotes'))
-        # G17: a filter in a row template is not applied
+        # G17: a column's value in a row template is not filled in
         if proc.endswith('create_plugin'):
             row = re.search(r"p_report_row_template=>(.*?)(?=\n,p_\w+=>|\Z)", body_orig, re.S)
-            for m in re.finditer(r'#[A-Z0-9_]+![A-Z]+#', row.group(1) if row else ''):
-                findings.append(('G17', comp, f'{m.group(0)} in the row template is printed as it stands: use the plain '
-                                              'name and the escape mode of the attribute'))
+            in_row = set(re.findall(r'#([A-Z0-9_]+)(?:![A-Z]+)?#', row.group(1) if row else ''))
+        if proc.endswith('create_plugin_attribute') and "p_attribute_type=>'SESSION STATE VALUE'" in body_orig:
+            static = re.search(r"p_static_id=>'(\w+)'", body_orig)
+            if static and static.group(1) in in_row:
+                findings.append(('G17', comp, f'#{static.group(1)}# is a column value and stands in the row template, where '
+                                              'APEX does not fill it in: move it to the partial template'))
         # G16: 26.1 wants the session state data type on editable columns (with an item type) and only there
         if proc.endswith('create_region_column') and re.search(r"p_version_yyyy_mm_dd=>'202[6-9]", text):
             if ('p_session_state_data_type' in names) != ('p_item_type' in names):
