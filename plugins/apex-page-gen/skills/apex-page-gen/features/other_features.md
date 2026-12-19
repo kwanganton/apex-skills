@@ -131,6 +131,92 @@ Credentials go in a Web Credential (never in the source); the module's base URL 
 module from an export made in the builder (its data profile is long); our generators then point regions at it
 (`p_location=>'WEB_SOURCE'`, `p_web_src_module_id=>...`: copy the region call from sample-cards).
 
+<a id="row-actions"></a>
+## Row actions in a table (more than one action per row)
+
+The standard layout for a report whose rows have **two or more actions**: one "Actions" column, last on the right,
+with the everyday actions as icons and the rest behind a "⋯" button.
+
+```
+ Location               | Actions
+ United States          | (eye) (pencil) (bin) (⋯)
+                                              | Send email
+                                              | Copy email
+                                              | Export
+                                              | Change status
+                                              | Archive
+```
+
+**Layout rules**
+- **One action:** no Actions column needed; keep the plain link or single button.
+- **Visible icons:** at most three, always in this order: View, Edit, Delete. Same order on every row and every page.
+- **"⋯" comes last** and holds the less frequent actions, each with an icon and a short verb label. Order them:
+  contact and copy, then export or print, then change status, then Archive or Cancel at the bottom. Leave "⋯" out when
+  nothing is left to put in it; never open an empty menu.
+- **Not allowed on this row or for this user:** leave the action out, and keep its place empty so the other icons stay
+  lined up. Hiding is only for looks: the process behind it checks the right and the row's status again.
+- **Delete** (and anything hard to undo) asks first, naming the record, with a red button that says what it does.
+- **Every icon button has a `title` and an `aria-label` naming the row** ("Edit Jane Smith"), as it has no text.
+- The column never wraps, is not sortable or filterable, and is left out of downloads. Icons are neutral grey, at least
+  32px square (40px on a phone), in theme variables so dark mode works.
+- **Phone:** show only "⋯" and put View, Edit and Delete at the top of its menu.
+- Page-level buttons stay above the table: Export quiet, the one main action ("Add Customer") hot.
+
+**How to build it, by region type**
+- **Cards, Template Component reports:** native actions and an Actions menu (next section).
+- **Interactive grid:** it has its own row menu (`APEX$ROW_ACTION`); add entries to that rather than a second menu.
+- **Interactive or classic report:** native action menus do not cover these, so use one column with an HTML expression
+  and one menu shared by all rows (below), not a menu per row.
+
+The query gives a ready link for each visible action (built by `apex_page.get_url`, which adds the checksum; null
+when not allowed) and the column draws them. `!ATTR` escapes a value for use inside an attribute.
+```
+p_column_html_expression =>
+<span class="row-actions">
+{if VIEW_URL/}<a class="t-Button t-Button--noLabel t-Button--icon t-Button--link" href="#VIEW_URL!ATTR#"
+  title="View" aria-label="View #CUSTOMER_NAME!ATTR#"><span class="fa fa-eye" aria-hidden="true"></span></a>{endif/}
+...the same for Edit (fa-pencil); Delete is a <button type="button" data-row-action="delete"> (fa-trash-o)...
+<button type="button" class="t-Button t-Button--noLabel t-Button--icon t-Button--link js-row-menu"
+  data-id="#CUSTOMER_ID!ATTR#" data-name="#CUSTOMER_NAME!ATTR#" data-status="#STATUS!ATTR#" aria-haspopup="menu"
+  title="More actions" aria-label="More actions for #CUSTOMER_NAME!ATTR#"><span class="fa fa-ellipsis-h" aria-hidden="true"></span></button>
+</span>
+```
+```
+// One menu for the whole report; its entries are made for the row whose button was clicked.
+let row = null;                                             // data-* values of the clicked row
+const $menu = $('<div id="rowMenu"></div>').appendTo("body").menu({
+  items: [{ type: "action", label: "Export", action: function () {} }],   // placeholder: an empty menu logs an error
+  beforeOpen: function (event, ui) {
+    const r = row, items = [];
+    items.push({ type: "action", label: "Send email", icon: "fa fa-envelope-o", action: function () { run("EMAIL", r); } });
+    if (r.status !== "ARCHIVED") {
+      items.push({ type: "separator" });
+      items.push({ type: "action", label: "Archive", icon: "fa fa-archive", action: function () { run("ARCHIVE", r); } });
+    }
+    ui.menu.items = items;
+  }
+});
+// Listens on the document, so it still works after the report refreshes or changes page.
+$(document).on("click", ".js-row-menu", function () {
+  row = this.dataset;
+  $menu.menu("toggle", $(this));                            // opens under the button, by mouse or keyboard
+});
+```
+`run` is the page's own function: it calls an AJAX process (`apex.server.process`) with the action and the row's id,
+shows the result and refreshes the report. The process has an authorization scheme and checks the id, the action and the
+row's status itself, as the browser can send anything.
+```
+.row-actions { display: inline-flex; gap: 4px; white-space: nowrap; }
+.row-actions .t-Button { min-width: 32px; min-height: 32px; color: var(--ut-component-text-muted-color); }
+@media (max-width: 640px) {
+  .row-actions > :not(.js-row-menu) { display: none; }      /* these move to the top of the menu */
+  .row-actions .js-row-menu { min-width: 40px; min-height: 40px; }
+}
+```
+The shared menu is the pattern of a live board page; the report column around it has not been installed yet. On the
+first page that uses it, check the links, the menu after a refresh and after paging, a dialog closing, keyboard use and
+the phone view, then add a "Built in" line here.
+
 <a id="actions-menus"></a>
 ## Actions menus on regions and cards
 

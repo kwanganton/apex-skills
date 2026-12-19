@@ -353,6 +353,12 @@ Newest lessons are added at the end of their section.
 - **Fix:** before a hidden or unused column starts being filled, search page regions, views, packages and jobs for it,
   above all `is null` / `is not null` tests and e-mail recipients; fix or report each one.
 
+### L40 Several actions per row: icons plus a "⋯" menu, not a row of links
+- **Cause:** each action added as its own link column or text button: wide rows, and no clear order.
+- **Fix (standing rule, every page built or changed):** when a row has two or more actions, use one Actions column on
+  the right: View, Edit, Delete as icons in that order, the rest in a "⋯" menu. Layout rules and code:
+  `features/other_features.md`, "Row actions in a table".
+
 ## Template for a new lesson
 
 ```
