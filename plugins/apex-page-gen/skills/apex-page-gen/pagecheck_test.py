@@ -221,6 +221,15 @@ CASES = [
      "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#STATE#'\n,p_report_row_template=>'<li class=\"is-#STATE#\">#APEX$PARTIAL#</li>'\n,p_api_version=>1\n);\nwwv_flow_imp_shared.create_plugin_attribute(\n p_id=>wwv_flow_imp.id(63)\n,p_static_id=>'STATE'\n,p_attribute_type=>'TEXT'\n);\nend;\n/\n", set()),
     ('G17 not: the column value in the partial only',
      "begin\nwwv_flow_imp_shared.create_plugin(\n p_id=>wwv_flow_imp.id(62)\n,p_name=>'X'\n,p_partial_template=>'#STATE#'\n,p_report_row_template=>'#APEX$PARTIAL#'\n,p_api_version=>1\n);\nwwv_flow_imp_shared.create_plugin_attribute(\n p_id=>wwv_flow_imp.id(63)\n,p_static_id=>'STATE'\n,p_attribute_type=>'SESSION STATE VALUE'\n);\nend;\n/\n", set()),
+    # G18: a dynamic content region without a template (19 Dec 2026)
+    ('G18 dynamic content without a template',
+     HEAD + page() + "wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(64)\n,p_plug_name=>'Note'\n,p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'\n);\n" + END, {'G18'}),
+    ('G18 dynamic content with template null',
+     HEAD + page() + "wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(64)\n,p_plug_name=>'Note'\n,p_plug_template=>null\n,p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'\n);\n" + END, {'G18'}),
+    ('G18 not: dynamic content with a template',
+     HEAD + page() + "wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(64)\n,p_plug_name=>'Note'\n,p_plug_template=>4502917002193490937\n,p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'\n);\n" + END, set()),
+    ('G18 not: a region that never shows',
+     HEAD + page() + "wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(64)\n,p_plug_name=>'Note'\n,p_plug_display_condition_type=>'NEVER'\n,p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'\n);\n" + END, set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

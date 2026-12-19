@@ -61,6 +61,8 @@ Rules (each is a lesson in lessons.md):
       from a 24.2 sample fails on 26.1.
   G17 #NAME# in the report row template of a template component, where NAME is a column attribute (SESSION STATE VALUE):
       APEX prints it as it stands, with or without a filter (19 Dec 2026, on 26.1). Use it in the partial template.
+  G18 a Dynamic Content region with no region template (p_plug_template missing or null): APEX's JavaScript finds no element with
+      the region's id and stops with "Region element not found" (19 Dec 2026). Use Blank with Attributes.
 """
 import re
 import sys
@@ -233,6 +235,12 @@ def check_file(path, text):
             if static and static.group(1) in in_row:
                 findings.append(('G17', comp, f'#{static.group(1)}# is a column value and stands in the row template, where '
                                               'APEX does not fill it in: move it to the partial template'))
+        # G18: a dynamic content region needs a template that prints its id; one that never shows does no harm
+        if proc.endswith('create_page_plug') and "p_plug_source_type=>'NATIVE_DYNAMIC_CONTENT'" in body_orig:
+            no_template = 'p_plug_template' not in names or re.search(r'\n,p_plug_template=>null\b', body_orig)
+            if no_template and "p_plug_display_condition_type=>'NEVER'" not in body_orig:
+                findings.append(('G18', comp, 'a Dynamic Content region without a region template: JavaScript error '
+                                              '"Region element not found"; give it Blank with Attributes'))
         # G16: 26.1 wants the session state data type on editable columns (with an item type) and only there
         if proc.endswith('create_region_column') and re.search(r"p_version_yyyy_mm_dd=>'202[6-9]", text):
             if ('p_session_state_data_type' in names) != ('p_item_type' in names):

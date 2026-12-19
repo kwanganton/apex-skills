@@ -412,6 +412,13 @@ Newest lessons are added at the end of their section.
   of values is best written with `{case NAME/}{when x/}`. pagecheck G17. Prove a template on an installed page, and compare with
   Oracle's own components (`apex_appl_plugins`, `apex_appl_plugin_attributes`) before guessing.
 
+### G18 / L49 A Dynamic Content region with no region template
+- **Cause:** with no template APEX prints the region's HTML alone, without an element that has the region's id, and its own JavaScript
+  looks for that id. A missing id in the page had been noticed on 4 Dec and worked around, not explained.
+- **Fix:** `p_plug_template` = Blank with Attributes, also for a region that only prints a note. pagecheck G18.
+- **Test:** the error log in the database does not hold JavaScript errors. After an install, open the page once per state of the record
+  (new, draft, locked, signed ...) and read the browser console each time.
+
 ## Template for a new lesson
 
 ```
