@@ -366,6 +366,14 @@ Newest lessons are added at the end of their section.
   line runs from centre to centre, done steps have a tick, the current step is bigger with a ring in its status colour, and
   a hint shows only while it applies.
 
+### L42 Required fields warned about on the form, but not enforced where the record moves on
+- **Cause:** the list of missing fields lived only in the page's JavaScript, which warned ("Save anyway"); the submit code looked for
+  placeholders in the printed text, and a clause that drops an empty field leaves none. A page item default for a region that
+  only shows after the first save never reached the new row either.
+- **Fix:** the status change itself checks every needed field in the database, with the form's show / hide conditions, and names the
+  empty ones. When copying rules from a page, search the page file for code that wraps the function (e.g. `x.list = function`), not only
+  the .js file. A default for a region hidden on create goes in the insert trigger.
+
 ## Template for a new lesson
 
 ```
