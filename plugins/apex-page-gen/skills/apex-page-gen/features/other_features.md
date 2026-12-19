@@ -291,9 +291,9 @@ moves between pages there; here the bar only shows a status). For a history with
   standing note that shows on every record.
 - **Colour is not the only sign:** tick, number or "!" in the circle, `aria-current="step"` on the current step, and a
   hidden "(done)" for screen readers.
-- Theme variables only, so dark mode works; step names wrap on a phone (keep them to one or two words). Known flaw: with four steps
-  in a narrow region (about 230px) a word of 8 letters or more breaks in the middle ("Approve-d").
-- **Five steps or more on a phone** turn into a list from top to bottom; best is three or four.
+- Theme variables only, so dark mode works; keep step names to one or two words.
+- **On a phone (up to 480px) the steps become a list from top to bottom**, so no name is cut ("Approve-d"); with five steps or more
+  already from 640px. Best is three or four steps.
 - If people act on the steps (approve, reject), a native workflow or task is the better base (`workflow_and_tasks.md`); the
   bar then only shows where it is. Inside a report column use a THEME$BADGE ("Step 2 of 4") instead.
 

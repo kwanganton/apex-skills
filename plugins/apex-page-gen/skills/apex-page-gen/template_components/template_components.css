@@ -61,11 +61,27 @@
 .prog-step:is(.is-done, .is-now, .is-reached, .is-warn, .is-stop) { color: var(--ut-component-text-default-color); }
 .prog-step:is(.is-now, .is-reached, .is-warn, .is-stop) { font-weight: 700; font-size: 14px; }
 .ps-note { display: block; font-size: 12px; font-weight: 400; }
-/* five or more steps on a phone: a list from top to bottom, so no word is cut */
+/* a list from top to bottom where the names have no room beside each other, so no word is cut. Each step draws the line down to
+   the next one, so the line stretches when large text wraps; green when the next step is reached (that rule stays last).
+   Five or more steps on a small screen: */
 @media (max-width: 640px) {
   .prog-steps:has(> :nth-child(5)) { display: block; }
   .prog-steps:has(> :nth-child(5)) .prog-step { min-height: 48px; padding: 12px 0 0 52px; text-align: left; }
-  .prog-steps:has(> :nth-child(5)) .prog-step::before { top: -27px; left: 18px; width: 3px; height: 54px; }
+  .prog-steps:has(> :nth-child(5)) .prog-step::before { content: none; }
+  .prog-steps:has(> :nth-child(5)) .prog-step:not(:last-child)::after { content: ""; position: absolute; top: 21px; bottom: -21px; left: 18px; width: 3px;
+    background: var(--ut-component-border-color); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .prog-steps:has(> :nth-child(5)) .prog-step:has(+ :is(.is-done, .is-reached, .is-now, .is-warn, .is-stop))::after { background: var(--ps-green); }
   .prog-steps:has(> :nth-child(5)) .ps-dot { position: absolute; top: 6px; left: 4px; margin: 0; }
   .prog-steps:has(> :nth-child(5)) :is(.is-now, .is-reached, .is-warn, .is-stop) .ps-dot { top: 2px; left: 0; margin: 0; }
+}
+/* any number of steps on a phone: */
+@media (max-width: 480px) {
+  .prog-steps { display: block; }
+  .prog-steps .prog-step { min-height: 48px; padding: 12px 0 0 52px; text-align: left; }
+  .prog-steps .prog-step::before { content: none; }
+  .prog-steps .prog-step:not(:last-child)::after { content: ""; position: absolute; top: 21px; bottom: -21px; left: 18px; width: 3px;
+    background: var(--ut-component-border-color); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .prog-steps .prog-step:has(+ :is(.is-done, .is-reached, .is-now, .is-warn, .is-stop))::after { background: var(--ps-green); }
+  .prog-steps .ps-dot { position: absolute; top: 6px; left: 4px; margin: 0; }
+  .prog-steps :is(.is-now, .is-reached, .is-warn, .is-stop) .ps-dot { top: 2px; left: 0; margin: 0; }
 }
