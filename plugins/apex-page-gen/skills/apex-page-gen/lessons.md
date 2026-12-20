@@ -425,6 +425,12 @@ Newest lessons are added at the end of their section.
 - **Fix:** after every run compare each page with its newest earlier file, and explain every changed line that the change did not ask for. Run a
   template generator with the app's own values (`--log-tz`, `--log-tz-label` ...): its installed pages show them.
 
+### L51 An update on "the open company" when no company is open any more
+- **Cause:** `update ... where id = <current tenant>` with a function that returns null when there is none: no error, no row.
+- **Fix:** every save takes the tenant once, at its start, from the function that raises when there is none (`require_company`), and
+  uses that variable throughout. A redirect that can happen on any page can also happen inside a dialog: the target page leaves the
+  frame (`window.top`). The template's import header now calls `clear_all` and `set_offset(0)` itself (L12, L34).
+
 ## Template for a new lesson
 
 ```
