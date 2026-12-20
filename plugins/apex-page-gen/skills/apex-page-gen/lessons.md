@@ -431,6 +431,18 @@ Newest lessons are added at the end of their section.
   uses that variable throughout. A redirect that can happen on any page can also happen inside a dialog: the target page leaves the
   frame (`window.top`). The template's import header now calls `clear_all` and `set_offset(0)` itself (L12, L34).
 
+### L52 One "open record" per session, and a second browser tab
+- **Cause:** every save read "the open company" at save time, not the company the page was drawn for; a session is shared by all
+  tabs of the browser.
+- **Fix:** the Global Page holds a value-protected hidden item with the company (or other session-wide choice) the page was drawn
+  for; an application process at `ON_SUBMIT_BEFORE_COMPUTATION` compares it with the current one and calls `apex_error.add_error`
+  (inline) when they differ; every Ajax callback that saves gets it in an `x` parameter and checks the same. Tell the tab at once
+  too: each page writes its choice and the server time it was drawn to `localStorage`; the other tabs' `storage` event shows a
+  modal `<dialog>` that closes when the choice is back. A dialog opened from the old tab is drawn for the new choice and passes
+  the server check: in its frame, compare its own item with `window.top`'s and block it there too. The notice reads the page's
+  choice from the item, not the package, so a page shown again after an error keeps telling the truth. A script that returns early
+  in a dialog (frame) branch adds its shared listeners (Escape / `cancel`) before that return.
+
 ## Template for a new lesson
 
 ```
