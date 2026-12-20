@@ -436,7 +436,7 @@ Newest lessons are added at the end of their section.
   tabs of the browser.
 - **Fix:** the Global Page holds a value-protected hidden item with the company (or other session-wide choice) the page was drawn
   for; an application process at `ON_SUBMIT_BEFORE_COMPUTATION` compares it with the current one and calls `apex_error.add_error`
-  (inline) when they differ; every Ajax callback that saves gets it in an `x` parameter and checks the same. Tell the tab at once
+  (inline) when they differ (tested on 24.2.4: the submit stops there, nothing is saved); every Ajax callback that saves gets it in an `x` parameter and checks the same. Tell the tab at once
   too: each page writes its choice and the server time it was drawn to `localStorage`; the other tabs' `storage` event shows a
   modal `<dialog>` that closes when the choice is back. A dialog opened from the old tab is drawn for the new choice and passes
   the server check: in its frame, compare its own item with `window.top`'s and block it there too. The notice reads the page's
