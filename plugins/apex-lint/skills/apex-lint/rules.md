@@ -804,3 +804,9 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 **Not flagged.** <look-alikes that are correct>
 **Origin.** <date: project, page or object, and what was seen>
 ```
+
+## W28: an FM number mask that leaves the decimal point
+
+- **Why:** `FM` drops the zeros after the point that the mask writes as 9, but not the point: `to_char(14, 'fm990.99')` is `14.`.
+- **Fix:** `rtrim(to_char(n, 'fm990.99'), '.')`, or a mask ending in `0.00` where the decimals should always show (money).
+  Silence a meant one with `-- lint-ok W28: why`.

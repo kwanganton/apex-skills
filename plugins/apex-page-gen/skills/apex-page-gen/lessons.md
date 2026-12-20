@@ -419,6 +419,12 @@ Newest lessons are added at the end of their section.
 - **Test:** the error log in the database does not hold JavaScript errors. After an install, open the page once per state of the record
   (new, draft, locked, signed ...) and read the browser console each time.
 
+### L50 The generator run without the installed app's own settings
+- **Cause:** the generator takes the time zone, its label and other settings from the command line, with defaults; the run left out
+  `--log-tz` and `--log-tz-label`, so the defaults went into the page without a word.
+- **Fix:** after every run compare each page with its newest earlier file, and explain every changed line that the change did not ask for. Run a
+  template generator with the app's own values (`--log-tz`, `--log-tz-label` ...): its installed pages show them.
+
 ## Template for a new lesson
 
 ```

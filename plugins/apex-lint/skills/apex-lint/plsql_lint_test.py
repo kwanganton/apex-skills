@@ -623,6 +623,11 @@ GUIDE_CASES = [
     ('W26', 'select a into x from t, u where t.id = u.id and upper(t.name) = upper(u.name);', False),
     ('W26', "select a into x from t where nvl(active_yn, 'Y') = 'Y';", False),
     ('W26', 'select a into x from t where lower(email) = lower(trim(:P1_EMAIL));', True),
+    # W28 an FM mask that leaves the decimal point behind (19 Dec 2026)
+    ('W28', "l_s := 'VAT ' || to_char(l_rate, 'fm990.99') || '%';", True),
+    ('W28', "l_s := rtrim(to_char(l_rate, 'fm990.99'), '.');", False),
+    ('W28', "l_s := to_char(l_amount, 'fm990.00');", False),
+    ('W28', "l_s := 'x'; -- to_char(l_rate, 'fm990.99')\n", False),
     ('W26', "select a into x from t where trunc(created) = trunc(sysdate); -- lint-ok W26: small table\n", False),
 ]
 for rule, code, want in GUIDE_CASES:

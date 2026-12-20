@@ -82,6 +82,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W25 SELECT SYSDATE / seq.NEXTVAL INTO x FROM DUAL (G-7810)
   W26 TRUNC / TO_CHAR on a column, or UPPER / LOWER on a column matched to an input, in a WHERE / ON (PSR-105)
   W27 a trigger created ENABLED on an existing table, in a script that checks USER_ERRORS afterwards (ORA-04098)
+  W28 TO_CHAR(n, 'fm..0.99') without RTRIM(..., '.'): a whole number prints with a dot at the end ("14.")
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1055,6 +1056,13 @@ def check_codescan_rules(clean, where, line_of, raw=None):
         if re.search(r'lint-ok\b[^\n]*\b' + rule + r'\b', raw[a:b if b >= 0 else len(raw)], re.I):
             return
         findings.append((where, line_of(pos), rule, msg))
+    # W28 (19 Dec 2026, APP tax codes named "VAT 14.%"): FM drops the zeros after the decimal point but not the
+    #      point itself. Read in the raw text (the mask is a string); skipped when RTRIM is right around it
+    for m in re.finditer(r"\bto_char\s*\([^;']*?,\s*'fm[^']*0[.d]9+'", raw, re.I):
+        if clean[m.start():m.start() + 7].lower() != 'to_char' or re.search(r'\brtrim\s*\(\s*$', raw[:m.start()], re.I):
+            continue
+        add(m.start(), 'W28', "TO_CHAR with an FM mask ending in 0.99 prints a whole number with a dot at the end "
+                              "(14 becomes \"14.\"): write rtrim(to_char(...), '.'), or a mask ending in 0.00")
     # W20 (G-8110): SELECT COUNT(*) INTO n only to test whether a row exists (n compared with 0 or 1, used for
     #      nothing else): the count reads every matching row; EXISTS stops at the first
     #      Not a data-dictionary check (USER_ / ALL_ / DBA_ views in install scripts): those read a row or two
