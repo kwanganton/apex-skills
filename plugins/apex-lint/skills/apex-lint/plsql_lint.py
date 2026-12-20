@@ -83,6 +83,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W26 TRUNC / TO_CHAR on a column, or UPPER / LOWER on a column matched to an input, in a WHERE / ON (PSR-105)
   W27 a trigger created ENABLED on an existing table, in a script that checks USER_ERRORS afterwards (ORA-04098)
   W28 TO_CHAR(n, 'fm..0.99') without RTRIM(..., '.'): a whole number prints with a dot at the end ("14.")
+  W29 a re-runnable script makes triggers DISABLED and can stop (RAISE) before it enables them: a re-run leaves them off
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1232,6 +1233,26 @@ def lint_object_file(path, text):
                              f'trigger {m.group(1).upper()} is created enabled: if it does not compile, every change to '
                              f'{on.group(1).upper()} fails with ORA-04098. Add DISABLE before WHEN / DECLARE / BEGIN, '
                              f'check USER_ERRORS, then ALTER TRIGGER ... ENABLE'))
+    # W29 (20 Dec 2026, company-link triggers, caught in review): CREATE OR REPLACE TRIGGER ... DISABLE switches off a
+    #     trigger that was working. In a script meant to be run again, an error raised between the last such trigger and
+    #     the first ENABLE leaves them all off, silently. Only scripts that say "run again" in a comment.
+    if re.search(r'(?i)\brun\s+(?:it\s+)?again\b', text):
+        made = [m for m in re.finditer(r'(?is)^[ \t]*create\s+or\s+replace\s+(?:(?:non)?editionable\s+)?trigger\s+'
+                                       r'(?:"?\w+"?\.)?"?([\w$#]+)"?(.*?)\b(?:declare|begin|compound\s+trigger)\b',
+                                       no_comments, re.M) if re.search(r'(?i)\bdisable\b', m.group(2))]
+        if made:
+            rest = no_comments[made[-1].end():]
+            on_again = re.search(r"(?is)\balter\s+trigger\b[^;]*?\benable\b", rest)
+            # the trigger's own body may raise: look only after its end (the first "/" on a line of its own)
+            body_end = re.search(r'(?m)^/[ \t]*$', rest)
+            between = rest[body_end.end() if body_end else 0: on_again.start() if on_again else len(rest)]
+            line = no_comments.count('\n', 0, made[0].start()) + 1
+            meant = re.search(r'(?i)lint-ok\s+W29\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1]))
+            if re.search(r'(?i)\braise(?:_application_error)?\b', between) and not meant:
+                findings.append((str(path), line, 'W29',
+                                 f'trigger {made[0].group(1).upper()} is made DISABLED and the script can stop with an '
+                                 f'error before it is enabled: run again on a working schema, that leaves it off. Enable '
+                                 f'the triggers that are VALID first, then check USER_ERRORS and raise'))
     # E29 (17 Dec 2026, APP LICENCE_API.SET_TEMPLATE: "update registration set licence_template = case when p_code =
     #     default_template(p_registration_id) ...", and DEFAULT_TEMPLATE selects from REGISTRATION: ORA-04091 table
     #     APP.REGISTRATION is mutating, trigger/function may not see it, on every call from page 41). A PL/SQL function

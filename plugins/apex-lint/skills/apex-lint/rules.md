@@ -745,6 +745,17 @@ on the table and enabled: every insert, update or delete there fails with ORA-04
 finds compile errors, it switches the trigger off before it stops.
 **Not flagged.** A script that does not check USER_ERRORS, and a trigger on a table created in the same script.
 
+## W29: a re-run can leave working triggers switched off
+
+`create or replace trigger ... disable` (the fix for W27) also switches off a trigger that was already working. When the
+script is run again and stops with an error before its ENABLE step, the triggers stay off and nobody notices: what they
+checked is no longer checked.
+**Fix.** After the triggers, first enable every one that compiled (USER_OBJECTS status VALID), and only then check
+USER_ERRORS and raise. Check a package they call before the first trigger is made. Say in the header that a re-run that
+stops must be run again until it finishes (a lock error half-way cannot be caught).
+**Not flagged.** A script that does not say it can be run again, and a RAISE inside the trigger itself. Silence a meant
+one with `-- lint-ok W29: why`.
+
 ---
 
 ## Review lessons (not checkable one file at a time)

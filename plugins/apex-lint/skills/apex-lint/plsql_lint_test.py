@@ -688,5 +688,26 @@ for text_, want in W27_CASES:
         failed += 1
         print('FAIL W27', want, text_[:80], [f[2] for f in findings])
 CASES += W27_CASES
+# W29 triggers made disabled, and an error can stop a re-run before they are enabled (20 Dec 2026)
+W29_ON = "begin\n  execute immediate 'alter trigger t_aiu enable';\nend;\n/\n"
+W29_STOP = "begin\n  raise_application_error(-20000, 'compile errors');\nend;\n/\n"
+W29_TRG = "-- Safe to run again.\n" + W27_TRG % 'disable\n'
+W29_CASES = [
+    (W29_TRG + W29_STOP + W29_ON, True),
+    (W29_TRG + W29_STOP, True),
+    (W29_TRG + W29_ON + W29_STOP, False),
+    # not meant to be run again; a trigger made enabled; only the trigger's own body raises
+    (W27_TRG % 'disable\n' + W29_STOP + W29_ON, False),
+    ("-- Safe to run again.\n" + W27_TRG % '' + W29_STOP + W29_ON, False),
+    (W29_TRG.replace('null;', "raise_application_error(-20001, 'no');") + W29_ON, False),
+    ("-- Safe to run again.\n-- lint-ok W29: nobody uses t yet\n" + W27_TRG % 'disable\n' + W29_STOP + W29_ON, False),
+]
+for text_, want in W29_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W29' for f in findings) != want:
+        failed += 1
+        print('FAIL W29', want, text_[:80], [f[2] for f in findings])
+CASES += W29_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)
