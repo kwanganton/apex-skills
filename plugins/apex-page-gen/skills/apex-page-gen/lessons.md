@@ -467,6 +467,13 @@ Newest lessons are added at the end of their section.
   name as well (P890_CAN_EDIT became P890_MAY_EDIT with a never-used id), so no session reads the stale row. Users can
   also sign out and in again. pagecheck G19 compares each page file with its previous version in the folder.
 
+### L56 A cascading list with Optimize Refresh on, written for a blank parent (G20)
+- **Cause:** the generator copied `p_ajax_optimize_refresh=>'Y'` from another cascading list on the page. With Optimize
+  Refresh on, APEX runs the list query only when every parent item has a value; with a blank parent the list is simply
+  empty, so the blank-parent branch of the query never runs.
+- **Fix:** a cascading list whose query handles a blank parent gets `p_ajax_optimize_refresh=>'N'`. Keep 'Y' only when the
+  list really needs the parent. pagecheck G20 flags the combination.
+
 ## Template for a new lesson
 
 ```

@@ -67,6 +67,10 @@ Rules (each is a lesson in lessons.md):
       keeps session state by item id, so sessions open across the install read another component's value (21 Dec 2026: an interactive grid took the old id of a hidden
       item and wrote its view, "...:GRID", into it; the page opened read only). Keep item ids; give a renamed or new
       item an id never used before.
+  G20 a cascading list (p_lov_cascade_parent_items) with p_ajax_optimize_refresh 'Y' whose query handles a blank parent
+      (nvl / coalesce / "is null" on the parent item): with Optimize Refresh on, APEX does not run the query while the
+      parent is blank, so the list is empty in exactly that case (21 Dec 2026, caught in review: WSMD Location would have
+      offered nothing on most contracts). Set it to 'N'.
 """
 import re
 import sys
@@ -245,6 +249,15 @@ def check_file(path, text):
             if no_template and "p_plug_display_condition_type=>'NEVER'" not in body_orig:
                 findings.append(('G18', comp, 'a Dynamic Content region without a region template: JavaScript error '
                                               '"Region element not found"; give it Blank with Attributes'))
+        # G20: optimize refresh skips the list query while the parent is blank, so a query written for a blank parent never runs
+        cascade = re.search(r"\n,p_lov_cascade_parent_items=>'([^']+)'", body_orig)
+        if cascade and re.search(r"\n,p_ajax_optimize_refresh=>'Y'", body_orig):
+            for parent in (x.strip().upper() for x in cascade.group(1).split(',')):
+                if re.search(r"(nvl|coalesce)\s*\(\s*:" + re.escape(parent) + r"\b|:" + re.escape(parent) + r"\s+is\s+null",
+                             body_orig, re.I):
+                    findings.append(('G20', comp, f'the list query handles a blank {parent}, but Optimize Refresh is on, '
+                                                  'so it never runs then and the list is empty: set p_ajax_optimize_refresh N'))
+                    break
         # G16: 26.1 wants the session state data type on editable columns (with an item type) and only there
         if proc.endswith('create_region_column') and re.search(r"p_version_yyyy_mm_dd=>'202[6-9]", text):
             if ('p_session_state_data_type' in names) != ('p_item_type' in names):
