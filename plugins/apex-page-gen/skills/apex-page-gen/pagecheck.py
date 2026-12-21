@@ -63,6 +63,10 @@ Rules (each is a lesson in lessons.md):
       APEX prints it as it stands, with or without a filter (19 Dec 2026, on 26.1). Use it in the partial template.
   G18 a Dynamic Content region with no region template (p_plug_template missing or null): APEX's JavaScript finds no element with
       the region's id and stops with "Region element not found" (19 Dec 2026). Use Blank with Attributes.
+  G19 an id that was a page item in the page's previous version (same folder) and now names another component: APEX
+      keeps session state by item id, so sessions open across the install read another component's value (21 Dec 2026: an interactive grid took the old id of a hidden
+      item and wrote its view, "...:GRID", into it; the page opened read only). Keep item ids; give a renamed or new
+      item an id never used before.
 """
 import re
 import sys
@@ -364,6 +368,42 @@ def check_file(path, text):
     return findings, seen_page_alias
 
 
+ITEM_ID = re.compile(r"p_id=>wwv_flow_imp\.id\((\d+)\)\n,p_name=>'(P\d+_\w+)'")
+COMP_ID = re.compile(r"(?ms)^wwv_flow_imp_page\.(create_\w+)\(\n p_id=>wwv_flow_imp\.id\((\d+)\)\n(.*?)\n\);\n")
+
+
+def previous_version(path):
+    """The page's previous version file in the same folder (page_NNNNN_<older stamp>.sql), or None."""
+    m = re.match(r'(page_\d{5})_\d{8}_\d{4}\.sql$', path.name)
+    if not m:
+        return None
+    older = sorted(p for p in path.parent.glob(f'{m.group(1)}_*.sql')
+                   if re.match(r'page_\d{5}_\d{8}_\d{4}\.sql$', p.name) and p.name < path.name)
+    return older[-1] if older else None
+
+
+def check_item_ids(path, text):
+    """G19: an id that was a page item in the previous version is not given to another component (item moved ids alone are
+    left to the generator: keep them when you can)."""
+    prev = previous_version(path)
+    if prev is None:
+        return []
+    norm = lambda t: t.replace('\r\n', '\n')
+    old = {n: i for i, n in ITEM_ID.findall(norm(prev.read_text(encoding='utf-8', errors='replace')))}
+    new_text = norm(text)
+    new = {n: i for i, n in ITEM_ID.findall(new_text)}
+    by_id = {}
+    for m in COMP_ID.finditer(new_text):
+        name = re.search(r"\n,p_(?:name|plug_name|button_name|process_name)=>'([^']*)'", '\n' + m.group(3))
+        by_id[m.group(2)] = (m.group(1), name.group(1) if name else '')
+    out = []
+    for name, iid in old.items():
+        now = by_id.get(iid)
+        if now and now != ('create_page_item', name):
+            out.append(('G19', f'{now[0]} {now[1]}'.strip(), f'has id {iid}, item {name} in {prev.name}: give it a new id'))
+    return out
+
+
 def newest_pages(folder):
     """The files to check in a folder: the newest page_NNNNN_*.sql of each page, plus every other .sql."""
     out, newest = [], {}
@@ -400,6 +440,7 @@ def main(argv):
         if 'wwv_flow_imp' not in text:
             continue
         findings, alias = check_file(f, text)
+        findings += check_item_ids(f, text)
         if alias:
             aliases.setdefault((f.parent, alias), []).append(f)
         for rule, comp, msg in findings:

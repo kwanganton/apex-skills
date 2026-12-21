@@ -252,7 +252,23 @@ def main():
         ok = rc == 1
         wrong += not ok
         print(('ok     ' if ok else 'WRONG  ') + 'G5 same alias on two pages')
-    total = len(CASES) + 1
+        # G19: item ids across two versions of one page
+        for label, old_body, new_body, want in [
+            ('G19 item id kept', item('P5_A', 10, 12), item('P5_A', 10, 12), 0),
+            ('G19 item moved id, old id unused', item('P5_A', 10, 12), item('P5_A', 10, 12).replace('id(10)', 'id(99)', 1), 0),
+            ('G19 old item id reused', item('P5_A', 10, 12),
+             item('P5_A', 10, 12).replace('id(10)', 'id(99)', 1) + item('P5_B', 10, 12), 1),
+        ]:
+            d = Path(tmp) / label.replace(' ', '_')
+            d.mkdir()
+            (d / 'page_00005_20261205_0900.sql').write_text(HEAD + page('A5') + old_body + 'end;\n/\n')
+            (d / 'page_00005_20261205_1000.sql').write_text(HEAD + page('A5') + new_body + 'end;\n/\n')
+            f = d / 'page_00005_20261205_1000.sql'
+            got = len(pagecheck.check_item_ids(f, f.read_text()))
+            ok = (got > 0) == (want > 0)
+            wrong += not ok
+            print(('ok     ' if ok else 'WRONG  ') + f'{label}: expected {want}, got {got}')
+    total = len(CASES) + 4
     print(f'all {total} cases right' if not wrong else f'{wrong} of {total} cases WRONG')
     return 1 if wrong else 0
 

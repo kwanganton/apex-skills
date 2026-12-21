@@ -459,6 +459,14 @@ Newest lessons are added at the end of their section.
   strip `p_report_column_required_role` / `p_security_scheme` of the old rule and remove regions shown NEVER together with their
   processes, buttons, validations and report columns (in exports, report columns follow their region without naming it).
 
+### L55 An old item id given to another component (G19)
+- **Cause:** APEX keeps session state by item id. Sessions that span an install keep the old rows; a region or item that
+  takes an old item id writes into (or reads) that row, and a lookup by the item's name can find it.
+- **Fix:** keep every page item's id from one version to the next; give new components ids that were never used on the
+  page (allocate them from their own block, or add them after the existing ones). When an item has to move, give it a new
+  name as well (P890_CAN_EDIT became P890_MAY_EDIT with a never-used id), so no session reads the stale row. Users can
+  also sign out and in again. pagecheck G19 compares each page file with its previous version in the folder.
+
 ## Template for a new lesson
 
 ```
