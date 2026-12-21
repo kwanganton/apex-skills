@@ -443,6 +443,22 @@ Newest lessons are added at the end of their section.
   choice from the item, not the package, so a page shown again after an error keeps telling the truth. A script that returns early
   in a dialog (frame) branch adds its shared listeners (Escape / `cancel`) before that return.
 
+### L53 A computation that reads a form item, at the point where the form reads its record
+- **Cause:** a form region's *Initialization* process ran After Header in that page; at one point APEX runs the computations before
+  the processes, so the item was still empty.
+- **Fix:** a computation that needs the record (or a value derived from it) runs Before Regions (`BEFORE_BOX_BODY`), after every
+  before-header and after-header process; check where the page's `NATIVE_FORM_INIT` sits before choosing. A region's or button's
+  condition is evaluated when it renders, so it can read the item.
+
+### L54 Copying a page to give it a new access rule
+- **Cause:** a page check written as a validation is skipped by every button with *Execute Validations* = No (Delete usually);
+  an interactive grid's own Save is an Ajax call that sends no page items; old components carry their own scheme / processes.
+- **Fix:** the guard validation gets `p_always_execute=>'Y'`; each editable grid gets a PL/SQL process with the grid as its editable
+  region, just before its save, that checks the row's stored parent (`:APEX$ROW_STATUS` U / D) and the parent it is sent with (C / U);
+  legacy tabular forms get a row validation (all rows, always run) tying each row's parent and stored id to the page's record;
+  strip `p_report_column_required_role` / `p_security_scheme` of the old rule and remove regions shown NEVER together with their
+  processes, buttons, validations and report columns (in exports, report columns follow their region without naming it).
+
 ## Template for a new lesson
 
 ```
