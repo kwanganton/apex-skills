@@ -482,6 +482,12 @@ Newest lessons are added at the end of their section.
   conditions, before the first item). pagecheck G21 flags a `create_worksheet_*` call that follows any other kind of
   component.
 
+### L58 Many page files in one worksheet, built from older page files with no target block (G22)
+- **Cause:** the new versions were patched from page files older than L12, and nothing checked the header.
+- **Fix:** `set_target` in `gen_sign_in_after_failure_20261222_1516.py` rewrites the header of any older page file: the
+  five `apex_application_install` calls before `import_begin`, and offset 0, as the ids in the file are the live ids.
+  The revert files get it too. pagecheck G22 flags a file without it.
+
 ## Template for a new lesson
 
 ```

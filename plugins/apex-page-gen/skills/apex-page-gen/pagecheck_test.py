@@ -15,6 +15,12 @@ import pagecheck  # noqa: E402
 
 HEAD = "begin\nwwv_flow_imp_page.remove_page (p_flow_id=>wwv_flow.g_flow_id, p_page_id=>5);\nend;\n/\nbegin\n"
 
+# G22: the start of an import file, and the block that names its target
+IMPORT = "begin\nwwv_flow_imp.import_begin (\n p_default_workspace_id=>1\n,p_default_application_id=>2\n);\nend;\n/\n"
+TARGET = ("begin\napex_application_install.clear_all;\napex_application_install.set_workspace_id(1);\n"
+          "apex_application_install.set_application_id(2);\napex_application_install.set_schema('A');\n"
+          "apex_application_install.set_offset(0);\nend;\n/\n")
+
 
 def page(alias='NEWS', template_param='p_step_template'):
     """A create_page call (alias and the template parameter's name can be varied)."""
@@ -244,6 +250,10 @@ CASES = [
      HEAD + page() + "wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(20)\n,p_plug_name=>'R'\n,p_plug_source_type=>'NATIVE_IR'\n);\nwwv_flow_imp_page.create_worksheet(\n p_id=>wwv_flow_imp.id(21)\n);\nwwv_flow_imp_page.create_worksheet_column(\n p_id=>wwv_flow_imp.id(22)\n,p_db_column_name=>'A'\n);\n" + "wwv_flow_imp_page.create_worksheet_rpt(\n p_id=>wwv_flow_imp.id(23)\n,p_application_user=>'U'\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(30)\n,p_name=>'P5_X'\n);\n" + END, set()),
     ('G21 not: two interactive reports, each one block',
      HEAD + page() + "wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(20)\n,p_plug_name=>'R'\n,p_plug_source_type=>'NATIVE_IR'\n);\nwwv_flow_imp_page.create_worksheet(\n p_id=>wwv_flow_imp.id(21)\n);\nwwv_flow_imp_page.create_worksheet_column(\n p_id=>wwv_flow_imp.id(22)\n,p_db_column_name=>'A'\n);\n" + "wwv_flow_imp_page.create_worksheet_rpt(\n p_id=>wwv_flow_imp.id(23)\n,p_application_user=>'U'\n);\n" + "wwv_flow_imp_page.create_page_plug(\n p_id=>wwv_flow_imp.id(20)\n,p_plug_name=>'R'\n,p_plug_source_type=>'NATIVE_IR'\n);\nwwv_flow_imp_page.create_worksheet(\n p_id=>wwv_flow_imp.id(21)\n);\nwwv_flow_imp_page.create_worksheet_column(\n p_id=>wwv_flow_imp.id(22)\n,p_db_column_name=>'A'\n);\n".replace('id(2', 'id(4') + "wwv_flow_imp_page.create_worksheet_rpt(\n p_id=>wwv_flow_imp.id(23)\n,p_application_user=>'U'\n);\n".replace('id(23)', 'id(43)') + END, set()),
+    ('G22 import_begin with no target', IMPORT + HEAD + page() + END, {'G22'}),
+    ('G22 target without the offset', TARGET.replace('apex_application_install.set_offset(0);\n', '') + IMPORT + HEAD + page() + END, {'G22'}),
+    ('G22 target only in a comment', '-- ' + TARGET.replace('\n', '\n-- ') + '\n' + IMPORT + HEAD + page() + END, {'G22'}),
+    ('G22 not: the full target', TARGET + IMPORT + HEAD + page() + END, set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

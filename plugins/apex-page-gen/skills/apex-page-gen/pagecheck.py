@@ -76,6 +76,10 @@ Rules (each is a lesson in lessons.md):
       worksheet id and attach to the worksheet created last, so they rely on nothing coming in between; APEX
       exports always keep them together right after create_worksheet (21 Dec 2026, caught in review: a user's saved
       report rebuilt at the end of a page file). Put them right after the report's other worksheet calls.
+  G22 an import file (import_begin) that does not name its own target first: before import_begin it must call
+      apex_application_install.clear_all, set_workspace_id, set_application_id, set_schema and set_offset(0). An import's
+      target stays for the whole session, so the next file in the same worksheet can act on the app before it (lessons
+      L12, L34, L58; 22 Dec 2026, caught in review: 23 sign-in pages of 17 workspaces to be run in one go).
 """
 import re
 import sys
@@ -194,6 +198,17 @@ def check_file(path, text):
     in_row = set()                                        # G17: the names in the row template of the last plug-in
     # the regions filtered by a faceted search or smart filter on this page (for G7)
     filtered = set(re.findall(r"p_filtered_region_id=>wwv_flow_imp\.id\((\d+)\)", text))
+    # G22: the file names its own workspace, app, schema and offset 0 before import_begin
+    begin = text.find('wwv_flow_imp.import_begin')
+    if begin >= 0:
+        before = re.sub(r'--[^\n]*', '', text[:begin])
+        missing = [n for n, pat in (('clear_all', r'clear_all'), ('set_workspace_id', r'set_workspace_id\s*\('),
+                                    ('set_application_id', r'set_application_id\s*\('), ('set_schema', r'set_schema\s*\('),
+                                    ('set_offset(0)', r'set_offset\s*\((?:\s*p_offset\s*=>)?\s*0\s*\)'))
+                   if not re.search(r'apex_application_install\s*\.\s*' + pat, before, re.I)]
+        if missing:
+            findings.append(('G22', 'import_begin', 'the file does not name its own target first (apex_application_install.'
+                                                    + ', '.join(missing) + '): it can act on the app of an earlier import'))
     for proc, body, start, body_orig in calls(text):
         comp = f'{proc.split(".")[-1]} {name_of(body_orig)}'.strip()
         params = PARAM.findall(body)
