@@ -71,6 +71,11 @@ Rules (each is a lesson in lessons.md):
       (nvl / coalesce / "is null" on the parent item): with Optimize Refresh on, APEX does not run the query while the
       parent is blank, so the list is empty in exactly that case (21 Dec 2026, caught in review: WSMD Location would have
       offered nothing on most contracts). Set it to 'N'.
+  G21 an interactive report's column, saved report or condition (create_worksheet_*) created after another kind of
+      component (item, button, dynamic action ...) instead of in the report's own block. These calls carry no
+      worksheet id and attach to the worksheet created last, so they rely on nothing coming in between; APEX
+      exports always keep them together right after create_worksheet (21 Dec 2026, caught in review: a user's saved
+      report rebuilt at the end of a page file). Put them right after the report's other worksheet calls.
 """
 import re
 import sys
@@ -185,6 +190,7 @@ def check_file(path, text):
     findings = []
     seen_page_alias = None
     previous = []                                  # (proc, body) of the calls so far, for G4
+    ws_open = False                                # G21: inside an interactive report's block of worksheet calls
     in_row = set()                                        # G17: the names in the row template of the last plug-in
     # the regions filtered by a faceted search or smart filter on this page (for G7)
     filtered = set(re.findall(r"p_filtered_region_id=>wwv_flow_imp\.id\((\d+)\)", text))
@@ -215,6 +221,16 @@ def check_file(path, text):
             elif last_plug != len(previous) - 1:
                 between = previous[-1][0].split('.')[-1]
                 findings.append(('G4', comp, f'{between} sits between the interactive report region and its worksheet'))
+        # G21: worksheet calls belong to the block that create_worksheet opens; any other component closes it
+        short = proc.split('.')[-1]
+        if short == 'create_worksheet':
+            ws_open = True
+        elif short.startswith('create_worksheet_'):
+            if not ws_open:
+                findings.append(('G21', comp, f'{short} comes after another kind of component, outside its interactive '
+                                              'report\'s block: put it with the report\'s other worksheet calls'))
+        else:
+            ws_open = False
         # G7: an odd number of quotes in a -- comment of the query of a region that a faceted search or smart
         # filter filters (that search scans the query for quotes without skipping comments)
         m = re.match(r"\s*p_id=>wwv_flow_imp\.id\((\d+)\)", body_orig)

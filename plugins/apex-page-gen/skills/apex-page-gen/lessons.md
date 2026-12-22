@@ -474,6 +474,14 @@ Newest lessons are added at the end of their section.
 - **Fix:** a cascading list whose query handles a blank parent gets `p_ajax_optimize_refresh=>'N'`. Keep 'Y' only when the
   list really needs the parent. pagecheck G20 flags the combination.
 
+### L57 A saved report rebuilt after the page's items, outside its interactive report's block (G21)
+- **Cause:** the generator used the end of the page block as its insert point. `create_worksheet_rpt` /
+  `_condition` / `_column` take no worksheet id: they attach to the worksheet created last, so the file only works while
+  nothing in between creates another worksheet, and APEX's own exports never place them like this.
+- **Fix:** insert worksheet calls right after the report's other worksheet calls (after the default report and its
+  conditions, before the first item). pagecheck G21 flags a `create_worksheet_*` call that follows any other kind of
+  component.
+
 ## Template for a new lesson
 
 ```
