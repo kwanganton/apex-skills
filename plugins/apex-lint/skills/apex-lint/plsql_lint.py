@@ -67,6 +67,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   E29 a function of the same package / script that reads table T, called inside an UPDATE / DELETE / INSERT / MERGE on
       T: ORA-04091 table is mutating at run time (APP LICENCE_API.SET_TEMPLATE, 17 Dec 2026). Work it out first
   E30 DBMS_LOB.SUBSTR asked for a whole LOB (amount GETLENGTH / LENGTH) or over 32,767: ORA-06502 once longer
+  E31 a line of prose between two -- comment lines that lost its own --: PLS-00103, the unit does not compile
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -1214,6 +1215,18 @@ def lint_object_file(path, text):
                              f'one namespace, so the second fails with ORA-00955 name is already used by an existing '
                              f'object. Give one of them another name'))
         kinds.setdefault(name, kind)
+    # E31 (22 Dec 2026, TURNSTILE_API: a generator reworded a comment and one of its lines lost the "--", so the package
+    #     body stopped with PLS-00103 at install). Read: a line with no -- of its own, directly between two comment
+    #     lines, that reads as a sentence: a full stop, a space and a capital outside quotes, and none of ; := ( ) =.
+    rows = text.split('\n')
+    for i in range(1, len(rows) - 1):
+        row = rows[i].strip()
+        if (rows[i - 1].lstrip().startswith('--') and rows[i + 1].lstrip().startswith('--')
+                and re.match(r'[A-Za-z]', row) and not re.search(r"[;()='|]|--", row)
+                and not re.match(r'(?i)(?:prompt|rem|remark)\b', row) and re.search(r'\w\. [A-Z]', row)):
+            findings.append((str(path), i + 1, 'E31',
+                             f'"{row[:50]}" stands between two comment lines and reads as text: it lost its --, so the '
+                             f'unit does not compile (PLS-00103)'))
     # W27 (18 Dec 2026, a trigger on a contracts table, caught in review): a script that checks USER_ERRORS after creating a
     #     trigger stops when it did not compile, but the invalid trigger stays enabled, and every insert / update /
     #     delete on its table fails with ORA-04098 until someone fixes it. Only such scripts, and only a trigger on a

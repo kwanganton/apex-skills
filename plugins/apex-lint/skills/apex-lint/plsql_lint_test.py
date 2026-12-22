@@ -709,5 +709,21 @@ for text_, want in W29_CASES:
         failed += 1
         print('FAIL W29', want, text_[:80], [f[2] for f in findings])
 CASES += W29_CASES
+# E31 a comment line that lost its -- (22 Dec 2026, TURNSTILE_API, failed at install)
+E31_P = "create or replace package body p as\n    -- Y when it failed.\n    %s\n    -- The log is read.\n    procedure x is begin null; end;\nend p;\n/\n"
+E31_CASES = [
+    (E31_P % 'Else N. Called by RENDER and VERIFY, so on every view and every', True),
+    (E31_P % '-- Else N. Called by RENDER and VERIFY', False),
+    (E31_P % "c_note constant varchar2(40) := 'Else N. Called by X';", False),
+    (E31_P % 'when others then', False),
+    ("-- one.\nprompt Pages done. Next the package\n-- two\nselect 1 from dual;\n", False),
+]
+for text_, want in E31_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'E31' for f in findings) != want:
+        failed += 1
+        print('FAIL E31', want, text_[:120], [f[2] for f in findings])
+CASES += E31_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)

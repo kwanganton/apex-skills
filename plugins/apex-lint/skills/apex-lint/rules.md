@@ -638,6 +638,24 @@ small literal amount. **Fix:** `SUBSTR(lob, start)` (CLOB in, CLOB out), or `DBM
 temporary LOB.
 
 
+## E31: a comment line that lost its --
+
+**Why it fails.** The line is read as code: PLS-00103, and the package body (and every page that calls it) is invalid.
+
+```sql
+-- wrong: the second line has no --
+    -- Y when the address had a failed sign-in.
+    Else N. Called by RENDER and VERIFY.
+    -- The logs are read with dynamic SQL.
+```
+
+**Read:** a line directly between two `--` lines that reads as a sentence (a full stop, a space, a capital) and holds none
+of `;`, `:=`, `(`, `)`, `=`, a quote. **Not flagged:** code lines, PROMPT / REM, a lost `--` on the last comment line.
+**Fix:** put the `--` back; when a generator rewords a comment, end the new text with the next line's `--`. For a new or
+changed package, also let Oracle parse the body as an anonymous block (`declare <body's units> begin null; end;`)
+through a read-only login: nothing is created and syntax errors show.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||
