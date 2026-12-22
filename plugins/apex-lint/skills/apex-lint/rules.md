@@ -656,6 +656,13 @@ changed package, also let Oracle parse the body as an anonymous block (`declare 
 through a read-only login: nothing is created and syntax errors show.
 
 
+## W30: a request header cut with SUBSTR
+
+A header such as `HTTP_USER_AGENT` is whatever the visitor sends. `SUBSTR(x, 1, 400)` keeps 400 characters, up to 1,600
+bytes, while a `VARCHAR2(400)` usually holds 400 bytes: ORA-06502. In a log writer that swallows errors the row is just
+missing. **Fix:** `SUBSTRB`. **Not flagged:** REMOTE_ADDR and other values the server sets.
+
+
 ## W11: LIKE without a wildcard (G-3195)
 
 `a like 'abc'` is `a = 'abc'`: usually a lost `%`. **Not flagged:** a literal followed by `||` (`'x' || :P1_X ||

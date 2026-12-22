@@ -511,6 +511,11 @@ GUIDE_CASES = [
     ('E30', "declare c clob; v varchar2(100); begin v := dbms_lob.substr(c, 150, 1); end;", False),
     ('E30', "declare c clob; d clob; begin d := substr(c, 5); end;", False),
     ('E30', "declare b blob; r raw(4); begin r := dbms_lob.substr(b, 4, 17); end;", False),
+    # W30 a request header cut with SUBSTR (22 Dec 2026, sign-in logs)
+    ('W30', "declare a varchar2(400) := substr(cgi('HTTP_USER_AGENT'), 1, 400); begin null; end;", True),
+    ('W30', "declare a varchar2(400); begin a := substr(owa_util.get_cgi_env('HTTP_REFERER'), 1, 400); end;", True),
+    ('W30', "declare a varchar2(400) := substrb(cgi('HTTP_USER_AGENT'), 1, 400); begin null; end;", False),
+    ('W30', "declare a varchar2(64) := substr(cgi('REMOTE_ADDR'), 1, 64); begin null; end;", False),
     # E26 APEX_ZIP.GET_FILES into a variable of another type (15 Dec 2026, APP BZ_PRINT: PLS-00382)
     ('E26', "declare l_files apex_t_varchar2; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", True),
     ('E26', "declare l_files apex_zip.t_files; b blob; begin l_files := apex_zip.get_files(p_zipped_blob => b); end;", False),

@@ -85,6 +85,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W27 a trigger created ENABLED on an existing table, in a script that checks USER_ERRORS afterwards (ORA-04098)
   W28 TO_CHAR(n, 'fm..0.99') without RTRIM(..., '.'): a whole number prints with a dot at the end ("14.")
   W29 a re-runnable script makes triggers DISABLED and can stop (RAISE) before it enables them: a re-run leaves them off
+  W30 a request header (HTTP_USER_AGENT ...) cut with SUBSTR: characters, while the variable / column counts bytes
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -949,6 +950,14 @@ def check_guidelines(clean, where, line_of, raw=None):
             add(m.start(), 'E30', 'DBMS_LOB.SUBSTR returns at most 32,767 characters / bytes: asking for the whole LOB '
                 'or more fails with ORA-06502 once it is longer. Use SUBSTR(lob, start) (a CLOB stays a CLOB) or '
                 'DBMS_LOB.COPY / APPEND')
+    # W30 (22 Dec 2026, sign-in logs of 18 schemas, found by the security review): a header the visitor sends, cut with
+    #     SUBSTR (characters), overflows a VARCHAR2(n) measured in bytes when it holds accented letters: ORA-06502, and
+    #     a log writer that swallows errors then writes nothing. SUBSTRB cuts by bytes.
+    for m in re.finditer(r"(?<![\w$#.])substr\s*\(\s*(?:owa_util\s*\.\s*get_cgi_env|cgi)\s*\(\s*(?=')", clean, re.I):
+        name = re.match(r"'([^']*)'", raw[m.end():])
+        if name and name.group(1).upper() not in ('REMOTE_ADDR', 'REQUEST_METHOD', 'SERVER_NAME', 'SERVER_PORT'):
+            add(m.start(), 'W30', f'{name.group(1)} is sent by the visitor and cut with SUBSTR (characters): accented '
+                'letters overflow a size in bytes (ORA-06502). Use SUBSTRB')
     # W11 (G-3195): LIKE with a literal that has no % or _ is an "=" that reads as a pattern search (a lost %?)
     for m in re.finditer(r"\blike\s+(?=')", clean, re.I):
         lit = re.match(r"'(?:[^']|'')*'", raw[m.end():])
