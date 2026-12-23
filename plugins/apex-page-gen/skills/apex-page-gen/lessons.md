@@ -500,7 +500,9 @@ Newest lessons are added at the end of their section.
 - **Cause:** the item splits, trims and joins its value again; the form process writes every column.
 - **Fix:** count the stored values that the split and join would change. Add an After Submit process before the form process:
   when old and new are the same once the spaces round the separator are taken out, put the old value back; else store one
-  agreed form. Keep `p_lov_display_extra` YES so values outside the list are not lost. Simulate the step in SQL over the table.
+  agreed form. `p_multi_value_trim_space` does not trim what the browser gets (seen live: `Bovine`, ` Ovine`), so an official
+  name with a space in front can be picked a second time: a Before Header process after the form's load process (L53) takes
+  the spaces out of the item. Keep `p_lov_display_extra` YES so values outside the list are not lost. Simulate the step in SQL over the table.
 
 ## Template for a new lesson
 
