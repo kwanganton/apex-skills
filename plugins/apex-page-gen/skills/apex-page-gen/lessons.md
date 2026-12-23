@@ -508,6 +508,15 @@ Newest lessons are added at the end of their section.
   Many this is not proven: count the stored values outside the list and add the open record's own to the list query (a third
   `union all` over `apex_string.split(:ITEM, ',')` that leaves out the listed ones; needs fetch on search N).
 
+### L61 A value from a closed dialog shown with showPageSuccess without escaping
+- **Cause:** the message is treated as HTML, and the number is text a user can type (stored XSS).
+- **Fix:** `apex.util.escapeHTML(String(value || ""))` round every item or dialog value in the message, once, in the JavaScript.
+
+### L62 A button stops submitting, but its request name stays in the page
+- **Cause:** only the button, its process and its branch were changed.
+- **Fix:** after removing or redirecting a submit button, search the page for its request name in `:REQUEST` tests and in
+  `REQUEST_IN_CONDITION` lists, and take it out. An exemption nobody needs is a way past the check.
+
 ## Template for a new lesson
 
 ```
