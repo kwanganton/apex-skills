@@ -528,6 +528,7 @@ Newest lessons are added at the end of their section.
   older page without any change looked like a change and emptied the CLOB.
 - **Cause 2:** a reset copied both columns in one UPDATE; the trigger saw the CLOB change and wrote its own text over the copied one.
 - **Fix:** compare without CR and without spaces at the end; and check every copy, reset and restore that sets both columns at once.
+- **Also:** a CLOB / BLOB column cannot be named in `before update of ...` (ORA-25006 at install): use `before update` and compare in the body.
 
 ### L65 A rich text item: what an empty or missing editor sends
 - **Seen:** the same page and day, by review. An emptied editor can send `<p><br></p>`, and an editor that did not load sends nothing.
