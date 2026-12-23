@@ -488,6 +488,14 @@ Newest lessons are added at the end of their section.
   five `apex_application_install` calls before `import_begin`, and offset 0, as the ids in the file are the live ids.
   The revert files get it too. pagecheck G22 flags a file without it.
 
+### L59 A view that builds HTML from typed values, shown unescaped by a page
+- **Cause:** a column shown as `WITHOUT_MODIFICATION` needs its HTML built from safe parts. When the HTML is built in a view, the
+  page file shows only a column name, so a check of the page alone cannot tell a fixed badge from typed text.
+- **Fix:** every stored value joined onto HTML goes through `apex_escape.html`, in the view or query that builds it; look inside
+  the view for each `WITHOUT_MODIFICATION` column. `apex_escape.html` also turns `/` into `&#x2F;`, which can show up in downloads
+  and searches: `replace(..., '&#x2F;', '/')` around the escaped text is safe between tags (never inside an attribute or a
+  script). Compare old and new output for every row, and test with `<img src=x onerror=alert(1)>`.
+
 ## Template for a new lesson
 
 ```
