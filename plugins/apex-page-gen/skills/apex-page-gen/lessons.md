@@ -496,6 +496,12 @@ Newest lessons are added at the end of their section.
   and searches: `replace(..., '&#x2F;', '/')` around the escaped text is safe between tags (never inside an attribute or a
   script). Compare old and new output for every row, and test with `<img src=x onerror=alert(1)>`.
 
+### L60 A typed field turned into a pick-several list rewrites old values on the next save
+- **Cause:** the item splits, trims and joins its value again; the form process writes every column.
+- **Fix:** count the stored values that the split and join would change. Add an After Submit process before the form process:
+  when old and new are the same once the spaces round the separator are taken out, put the old value back; else store one
+  agreed form. Keep `p_lov_display_extra` YES so values outside the list are not lost. Simulate the step in SQL over the table.
+
 ## Template for a new lesson
 
 ```
