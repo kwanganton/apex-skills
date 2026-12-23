@@ -846,3 +846,9 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 - **Why:** `FM` drops the zeros after the point that the mask writes as 9, but not the point: `to_char(14, 'fm990.99')` is `14.`.
 - **Fix:** `rtrim(to_char(n, 'fm990.99'), '.')`, or a mask ending in `0.00` where the decimals should always show (money).
   Silence a meant one with `-- lint-ok W28: why`.
+
+## W31: DBMS_LOB.WRITEAPPEND with LENGTH
+
+- **Why:** `LENGTH` counts an emoji (any character above U+FFFF) as 1; a CLOB counts it as 2, so `WRITEAPPEND(c, length(x), x)` writes too little.
+- **Fix:** `dbms_lob.append(c, to_clob(x))`, or `length2(x)`. Positions mixed with `DBMS_LOB.INSTR` / `SUBSTR` need `INSTR2` / `SUBSTR2` too.
+- **Not flagged:** `LENGTH2`, and a BLOB with `UTL_RAW.LENGTH`.

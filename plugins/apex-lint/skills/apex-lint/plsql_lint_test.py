@@ -730,5 +730,21 @@ for text_, want in E31_CASES:
         failed += 1
         print('FAIL E31', want, text_[:120], [f[2] for f in findings])
 CASES += E31_CASES
+# W31 WRITEAPPEND with LENGTH (23 Dec 2026)
+W31_P = "create or replace procedure p (c in out nocopy clob, b in out nocopy blob, x varchar2, r raw) is\nbegin\n    %s\nend p;\n/\n"
+W31_CASES = [
+    (W31_P % 'dbms_lob.writeappend(c, length(x), x);', True),
+    (W31_P % 'DBMS_LOB.WriteAppend( c , LENGTH( x ), x );', True),
+    (W31_P % 'dbms_lob.writeappend(c, length2(x), x);', False),
+    (W31_P % 'dbms_lob.append(c, to_clob(x));', False),
+    (W31_P % 'dbms_lob.writeappend(b, utl_raw.length(r), r);', False),
+]
+for text_, want in W31_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W31' for f in findings) != want:
+        failed += 1
+        print('FAIL W31', want, text_[:120], [f[2] for f in findings])
+CASES += W31_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)

@@ -68,6 +68,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
       T: ORA-04091 table is mutating at run time (APP LICENCE_API.SET_TEMPLATE, 17 Dec 2026). Work it out first
   E30 DBMS_LOB.SUBSTR asked for a whole LOB (amount GETLENGTH / LENGTH) or over 32,767: ORA-06502 once longer
   E31 a line of prose between two -- comment lines that lost its own --: PLS-00103, the unit does not compile
+  W31 DBMS_LOB.WRITEAPPEND(lob, LENGTH(x), x): an emoji counts double in a CLOB, so the end of x is cut off
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
   W15 FOR i IN t.FIRST .. t.LAST (G-4350): ORA-06502 on an empty collection
@@ -940,6 +941,12 @@ def check_guidelines(clean, where, line_of, raw=None):
         if d and re.sub(r'\s+', '', d.group(1)).lower() != 'apex_zip.t_files':
             add(m.start(), 'E26', f'{var} is declared {d.group(1)}, but APEX_ZIP.GET_FILES returns APEX_ZIP.T_FILES: '
                 f'PLS-00382 expression is of wrong type. Declare {var} apex_zip.t_files')
+    # W31 (23 Dec 2026, a rich-text cleaner, found by a security review): DBMS_LOB.WRITEAPPEND(lob, LENGTH(x), x). LENGTH counts an
+    #     emoji as one character, a CLOB as two, so the end of x is cut off: lost words, and in generated HTML a tag cut
+    #     short, which made a cleaned text executable again. LENGTH2 or DBMS_LOB.APPEND counts right.
+    for m in re.finditer(r'\bdbms_lob\s*\.\s*writeappend\s*\(\s*[\w$#.]+\s*,\s*length\s*\(', clean, re.I):
+        add(m.start(), 'W31', 'DBMS_LOB.WRITEAPPEND with LENGTH(x): a CLOB counts an emoji as two characters, so the end of the '
+            'text is cut off. Use DBMS_LOB.APPEND(lob, TO_CLOB(x)), or LENGTH2(x)')
     # E30: DBMS_LOB.SUBSTR gives a VARCHAR2 / RAW, at most 32,767 in PL/SQL; asked for a whole LOB (amount =
     #      DBMS_LOB.GETLENGTH / LENGTH of it) or a literal amount over 32,767 it fails with ORA-06502 once the LOB is
     #      longer. Seen 17 Dec 2026 (APP LICENCE_API: the base64 of a Word template, several hundred thousand

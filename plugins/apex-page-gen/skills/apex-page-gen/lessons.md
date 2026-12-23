@@ -523,6 +523,17 @@ Newest lessons are added at the end of their section.
   break as CR+LF, and measure again after `setValue`, as the editor rewrites the HTML) and add a `lengthb` validation. A message
   about a hidden item must say how to show it.
 
+### L64 A trigger that keeps a second column in step with a text column
+- **Cause 1:** the trigger compared the old column as it is. A browser posts line ends as CR+LF, the database had written LF, so a save of an
+  older page without any change looked like a change and emptied the CLOB.
+- **Cause 2:** a reset copied both columns in one UPDATE; the trigger saw the CLOB change and wrote its own text over the copied one.
+- **Fix:** compare without CR and without spaces at the end; and check every copy, reset and restore that sets both columns at once.
+
+### L65 A rich text item: what an empty or missing editor sends
+- **Seen:** the same page and day, by review. An emptied editor can send `<p><br></p>`, and an editor that did not load sends nothing.
+- **Cause:** the first was not seen as empty, so old notes stayed; the second would have been saved as "emptied".
+- **Fix:** decide "empty" on the cleaned text, and stop the save in the browser when the editor's own element is not on the page.
+
 ## Template for a new lesson
 
 ```
