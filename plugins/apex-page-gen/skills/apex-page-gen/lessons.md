@@ -503,6 +503,10 @@ Newest lessons are added at the end of their section.
   agreed form. `p_multi_value_trim_space` does not trim what the browser gets (seen live: `Bovine`, ` Ovine`), so an official
   name with a space in front can be picked a second time: a Before Header process after the form's load process (L53) takes
   the spaces out of the item. Keep `p_lov_display_extra` YES so values outside the list are not lost. Simulate the step in SQL over the table.
+- **Values outside the list, Select One / Select Many (23 Dec 2026):** a Select One with `p_lov_display_extra` YES keeps a stored value
+  that is not in its list and shows the value itself (seen live, page 257: a farmer who is no longer active shows as its id). For Select
+  Many this is not proven: count the stored values outside the list and add the open record's own to the list query (a third
+  `union all` over `apex_string.split(:ITEM, ',')` that leaves out the listed ones; needs fetch on search N).
 
 ## Template for a new lesson
 
