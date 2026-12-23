@@ -517,6 +517,12 @@ Newest lessons are added at the end of their section.
 - **Fix:** after removing or redirecting a submit button, search the page for its request name in `:REQUEST` tests and in
   `REQUEST_IN_CONDITION` lists, and take it out. An exemption nobody needs is a way past the check.
 
+### L63 A rich text item saved in a VARCHAR2(4000) column
+- **Cause:** pasted formatting on every cell, a 4000-byte column, and no check of the length.
+- **Fix:** a CLOB column for text that may hold tables or pictures. Otherwise check before submit in JavaScript (count bytes, a line
+  break as CR+LF, and measure again after `setValue`, as the editor rewrites the HTML) and add a `lengthb` validation. A message
+  about a hidden item must say how to show it.
+
 ## Template for a new lesson
 
 ```
