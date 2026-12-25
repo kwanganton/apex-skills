@@ -535,6 +535,13 @@ Newest lessons are added at the end of their section.
 - **Cause:** the first was not seen as empty, so old notes stayed; the second would have been saved as "emptied".
 - **Fix:** decide "empty" on the cleaned text, and stop the save in the browser when the editor's own element is not on the page.
 
+### L66 Help text shown on the form, and a hover box that closes by itself
+- **Cause:** wording the user only looks up now and then took room in the form. The box closed on every scroll event, but Tab scrolls the page to the
+  control, and other parts of the page scroll too; and the timer closed all boxes, not its own.
+- **Fix:** show such wording on hover of the control itself. Use a popover (`popover="manual"`), so the region's overflow cannot cut it off;
+  inside the control's wrapper, so the mouse can move into it; also open on keyboard focus and tap, Escape closes. On scroll move the box with its
+  control. Each control closes only its own box. A locked control is `aria-disabled`, not `disabled`, so hover and focus still work.
+
 ## Template for a new lesson
 
 ```
