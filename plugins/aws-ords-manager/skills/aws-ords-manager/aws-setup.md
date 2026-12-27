@@ -21,6 +21,7 @@ server wearing that group is let in. Attaching a group to a server is therefore 
 | `ords-dryrun-sg` | New EC2 | 22, 80, 443 from My IP | Default (all): it needs dnf, GitHub and Oracle |
 | `db-dryrun-sg` | The copy | 1521 from `ords-dryrun-sg` and My IP | **None** (delete the default rule), so a copy of real data cannot email, message or call anyone |
 
+- **Set the VPC first** on the create screen: it starts on the account's default VPC, and a group cannot be moved.
 - Create the EC2 group first; the database group refers to it. Attach only these.
 - Prove the separation from the new server before installing anything:
 
@@ -48,7 +49,7 @@ server wearing that group is let in. Attaching a group to a server is therefore 
 - **Choose these on the restore screen**, because RDS otherwise takes its defaults:
   - *Option group*: a **copy** of production's. APEX is an option and option groups are shared: changing the APEX version in
     production's own group upgrades production.
-  - *Parameter group*: a copy of production's with `job_queue_processes` = 0, so the copy's jobs never start.
+  - *Parameter group*: one of its own (Amazon's `default.*` groups cannot be edited: create a new one) with `job_queue_processes` = 0, so the copy's jobs never start.
   - *Security group*: the rehearsal one only.
 - First check on the copy: `show parameter job_queue_processes` gives 0.
 - The copy has production's passwords and personal data. Protect it the same way and delete it when done.
