@@ -47,8 +47,9 @@ sudo ./ords-diag.sh
 
 ## APEX (RDS)
 
-1. In that instance's **own** option group, set the new version for `APEX` and `APEX-DEV` if present, apply immediately,
-   wait for *available*.
+1. Create a **new option group** for the new version (`APEX`, `APEX-DEV`, and every other option the current group has). Switch the instance to
+   it: Modify > Option group, apply immediately, wait for *available*. Do not edit the current group: other databases and old snapshots use it.
+   After the rehearsal, use the same group for production.
 2. If APEX uses Oracle's CDN: `select version_no from apex_release;`, then
    `exec apex_instance_admin.set_parameter('IMAGE_PREFIX', 'https://static.oracle.com/cdn/apex/<version>/');` and `commit;`.
    Otherwise put the new version's images on the web server. Wrong or missing: pages open without styles.

@@ -47,8 +47,9 @@ server wearing that group is let in. Attaching a group to a server is therefore 
 - A manual snapshot can pause a Single-AZ database briefly. For a rehearsal use the day's automated snapshot; before a production
   change take a manual one in the window.
 - **Choose these on the restore screen**, because RDS otherwise takes its defaults:
-  - *Option group*: a **copy** of production's. APEX is an option and option groups are shared: changing the APEX version in
-    production's own group upgrades production.
+  - *Option group*: production's own may be used, but **never edited**, because an edit changes every database on it. Upgrade APEX by creating
+    a new group for the new version and switching the database to it (Modify > Option group). The old group stays for the snapshots.
+    A new group needs the same persistent options as the old one (for example `Timezone`).
   - *Parameter group*: one of its own (Amazon's `default.*` groups cannot be edited: create a new one) with `job_queue_processes` = 0, so the copy's jobs never start.
   - *Security group*: the rehearsal one only.
 - First check on the copy: `show parameter job_queue_processes` gives 0.
@@ -69,4 +70,4 @@ runs. The address then shows a new SSH host key. Only one server may renew the c
 
 ## Clean-up after a rehearsal
 
-The copy and its snapshots, the EC2, the copied option and parameter groups, then the security groups.
+The copy and its snapshots, the EC2, the rehearsal's parameter group, then the security groups.

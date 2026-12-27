@@ -27,3 +27,6 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **Database Actions, REST-enabled SQL and the Database API may be on without anyone knowing.** Check them, port 8080 and port 1521 from
   outside on every server.
 - **After limiting 1521 to your own IP, a sudden timeout usually means your IP changed.**
+- **Do not edit the option group a database shares with others or with old snapshots.** Make a new one per APEX version and switch to it: the
+  rehearsal is then the same action as production.
+- **A restored database comes back with the default parameter group**, so its scheduled jobs run, whatever the original used.
