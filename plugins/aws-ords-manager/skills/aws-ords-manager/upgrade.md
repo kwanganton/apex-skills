@@ -21,7 +21,18 @@ APEX; older ORDS may not serve newer APEX.
 
 ## Before production
 
-1. Export every APEX app. An app exported from a newer APEX cannot be imported into an older one.
+1. **Recommended before every upgrade: export all applications and all workspaces**, and check that each file is there and complete. If an APEX
+   upgrade fails, the apps and APEX's own records can be lost while your schemas' tables and data stay intact. With the exports you can install
+   APEX again and import everything, without going back to a snapshot and losing data. In SQLcl, as a user with APEX_ADMINISTRATOR_ROLE:
+
+   ```sql
+   apex export -workspaceid <id> -expWorkspace      -- one per workspace: definition, developers, groups
+   apex export -workspaceid <id> -expFiles          -- its static files
+   apex export -applicationid <id> -expPubReports -expSavedReports -expIRNotif -expTranslations -expACLAssignments
+   ```
+
+   A complete app file has `import_end` in its last lines. Workspace files hold password hashes: keep them private, and keep a second copy
+   somewhere else. An app exported from a newer APEX cannot be imported into an older one.
 2. Manual RDS snapshot in the window, *available* before going on.
 3. Save lists to compare afterwards:
 
@@ -55,7 +66,9 @@ sudo ./ords-diag.sh
    Otherwise put the new version's images on the web server. Wrong or missing: pages open without styles.
 3. **Network access**: grants made to the APEX schema by name (`APEX_240200`) may be missing for the new one. Compare with the
    saved list and grant what is lacking (`dbms_network_acl_admin.append_host_ace`), or web calls fail with ORA-24247.
-4. Restart ORDS. HTTP 570 on every page: `APEX_PUBLIC_USER` is locked or expired.
+4. **Check that it really worked**: `select comp_id, version, status from dba_registry where comp_id = 'APEX';` must say VALID, and RDS > Logs & events
+   must show no error for the option group. *Available* alone does not prove it.
+5. Restart ORDS. HTTP 570 on every page: `APEX_PUBLIC_USER` is locked or expired.
 
 ## Oracle version (RDS)
 
