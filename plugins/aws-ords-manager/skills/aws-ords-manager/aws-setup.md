@@ -1,0 +1,71 @@
+# AWS side: EC2, security groups, RDS
+
+Keep everything in one region and one VPC. Names such as `web-prod-sg` are examples.
+
+## Security groups
+
+A security group is AWS's firewall around one server or database. A rule can name another *group* as its source: then any
+server wearing that group is let in. Attaching a group to a server is therefore itself a permission.
+
+**Production**
+
+| Group | On | Inbound |
+|---|---|---|
+| `web-prod-sg` | Web server | 80 and 443 from visitors (or only from the CDN or load balancer); 22 from your own IP. Never 8080 |
+| `db-prod-sg` | RDS | 1521 from `web-prod-sg`, and from your own IP if needed. Never 0.0.0.0/0 |
+
+**Rehearsal: always separate groups.** They are free, and they are what stops a mistake reaching production.
+
+| Group | On | Inbound | Outbound |
+|---|---|---|---|
+| `ords-dryrun-sg` | New EC2 | 22, 80, 443 from My IP | Default (all): it needs dnf, GitHub and Oracle |
+| `db-dryrun-sg` | The copy | 1521 from `ords-dryrun-sg` and My IP | **None** (delete the default rule), so a copy of real data cannot email, message or call anyone |
+
+- Create the EC2 group first; the database group refers to it. Attach only these.
+- Prove the separation from the new server before installing anything:
+
+  ```bash
+  timeout 5 bash -c '</dev/tcp/<database endpoint>/1521' && echo REACHABLE || echo blocked
+  ```
+
+  It must print `blocked` for production and `REACHABLE` for the copy.
+- At the real move the new server gets the production web group. No rebuild.
+- A timeout means a security group or a changed home IP; "connection refused" means nothing is listening.
+
+## New EC2 server
+
+1. AMI: **Amazon Linux 2023**. Not Amazon Linux 2 (no dnf; support ended June 2026).
+2. For a first size, match the old server's memory. Same VPC, public subnet.
+3. Key pair: an existing one can be reused in the same region (the console shows *Key pair assigned at launch*). The login user is
+   **`ec2-user`**. PuTTY must be 0.75 or later. `ssh` cannot read a `.ppk`: export an OpenSSH key with PuTTYgen.
+4. Save the connection under its own name, so it is not mistaken for production.
+
+## RDS: snapshot and copy
+
+- A snapshot always restores to a **new** instance with a new endpoint.
+- A manual snapshot can pause a Single-AZ database briefly. For a rehearsal use the day's automated snapshot; before a production
+  change take a manual one in the window.
+- **Choose these on the restore screen**, because RDS otherwise takes its defaults:
+  - *Option group*: a **copy** of production's. APEX is an option and option groups are shared: changing the APEX version in
+    production's own group upgrades production.
+  - *Parameter group*: a copy of production's with `job_queue_processes` = 0, so the copy's jobs never start.
+  - *Security group*: the rehearsal one only.
+- First check on the copy: `show parameter job_queue_processes` gives 0.
+- The copy has production's passwords and personal data. Protect it the same way and delete it when done.
+
+## AMI (image of the EC2)
+
+- Remove the password files first. The ORDS wallet and certificates stay inside: keep the image private.
+- **Disable the ORDS service before imaging.** A server launched from the image starts with the old `db.hostname`: set the
+  hostname, then enable the service.
+- Without *No reboot* the server restarts during imaging.
+
+## Elastic IP (moving the sites to another server)
+
+EC2 > Elastic IPs > Associate, ticking *Allow this Elastic IP address to be reassociated*. DNS does not change when every record
+points at that address: check the CDN's origin records too. Going back is the same move in reverse, while the old server still
+runs. The address then shows a new SSH host key. Only one server may renew the certificates.
+
+## Clean-up after a rehearsal
+
+The copy and its snapshots, the EC2, the copied option and parameter groups, then the security groups.

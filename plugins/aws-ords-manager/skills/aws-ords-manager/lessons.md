@@ -1,0 +1,29 @@
+# Lessons
+
+## Not yet done for real
+
+These steps are written from manuals and planning. Try them on a copy, and expect surprises.
+
+- `ords-install.sh` (v1.2.0) against RDS: its author has not tried it either. Also with releases as old as ORDS 22.x.
+- `ords-upgrade.sh` from ORDS 22.x (its author tested from 24.4 up, and used it on RDS from 26.1 to 26.3).
+- An APEX option upgrade on RDS, and which network grants carry over.
+- The script's own RDS snapshot (`RDS_INSTANCE_ID`): its author tested it only against a stand-in.
+- Moving the Elastic IP, the `JDK_JAVA_OPTIONS` drop-in, the SELinux note, a second pool.
+
+## Learned so far
+
+- **Build the replacement server against a copy, not production.** It then has no route to production until the move, so no mistake
+  during the install can upgrade the live ORDS schema.
+- **Do not reuse production's security groups for a rehearsal.** The web server's group is itself the permission to reach the
+  production database.
+- **An RDS restore takes default groups unless told otherwise**: no APEX option, and scheduled jobs that start at once on real data.
+- **Joining with a newer ORDS upgrades the schema for every server on the database.** The installer refuses an older release, but only
+  warns about a newer one. Join with the version the database already has.
+- **Network grants often name the APEX schema** (`APEX_240200`). Look for them before an APEX upgrade.
+- **ords-tools does not run on CentOS 7**: systemd 219 has no `systemctl show --value`, and bash 4.2 treats an empty array as unbound
+  (`words[@]: unbound variable`). It stopped before changing anything. Move to a current system instead of patching the scripts.
+- **More than one ORDS config on a server**: only the one the running process uses counts. Check the process's `ORDS_CONFIG` and its open
+  database connections before trusting a folder.
+- **Database Actions, REST-enabled SQL and the Database API may be on without anyone knowing.** Check them, port 8080 and port 1521 from
+  outside on every server.
+- **After limiting 1521 to your own IP, a sudden timeout usually means your IP changed.**
