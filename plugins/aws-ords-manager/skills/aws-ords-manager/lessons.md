@@ -4,7 +4,6 @@
 
 These steps are written from manuals and planning. Try them on a copy, and expect surprises.
 
-- `ords-upgrade.sh` from ORDS 22.x (its author tested from 24.4 up, and used it on RDS from 26.1 to 26.3).
 - An APEX option upgrade on RDS, and which network grants carry over.
 - The script's own RDS snapshot (`RDS_INSTANCE_ID`): its author tested it only against a stand-in.
 - Moving the Elastic IP, the `JDK_JAVA_OPTIONS` drop-in, the SELinux note, a second pool.
@@ -39,6 +38,9 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **`httpd -t` fails right after installing mod_ssl on Amazon Linux 2023**, as its default certificate does not exist yet: `sudo systemctl start httpd-init`.
 - **Copy the virtual hosts and certificates before making the image**, straight from server to server through a pipe, so private keys are never saved elsewhere.
   Then open every site on the new server (`curl --connect-to ::<new ip>:`) and compare it with the live one.
+- **`ords-upgrade.sh` goes from ORDS 22.2 to 26.3 on RDS in about a minute**, once the master user has the rights on Amazon's ORDS page (`grant_sys_object` with
+  SELECT and grant option; READ is refused). Without them it stops with ORA-01031 and puts the old ORDS back by itself; the next try resumes where it stopped.
+- **Count invalid objects before and after an ORDS upgrade**: code that calls the ORDS package needs a recompile.
 - **A closed test server can still have a trusted certificate**: Let's Encrypt with DNS validation needs no open port. Do not let certbot renew copies of live
   certificates there.
 - **Before an image, `shred -u` password files**: an image copies the blocks of deleted files too. Disable the ORDS service in it.
