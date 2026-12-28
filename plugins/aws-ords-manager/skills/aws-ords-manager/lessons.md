@@ -39,6 +39,8 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **`httpd -t` fails right after installing mod_ssl on Amazon Linux 2023**, as its default certificate does not exist yet: `sudo systemctl start httpd-init`.
 - **Copy the virtual hosts and certificates before making the image**, straight from server to server through a pipe, so private keys are never saved elsewhere.
   Then open every site on the new server (`curl --connect-to ::<new ip>:`) and compare it with the live one.
+- **A closed test server can still have a trusted certificate**: Let's Encrypt with DNS validation needs no open port. Do not let certbot renew copies of live
+  certificates there.
 - **Before an image, `shred -u` password files**: an image copies the blocks of deleted files too. Disable the ORDS service in it.
 - **A restored copy is slow until its storage initialization reaches 100%.** Time nothing before that.
 - **A restored database comes back with the default parameter group**, so its scheduled jobs run, whatever the original used.
