@@ -40,6 +40,12 @@ server wearing that group is let in. Attaching a group to a server is therefore 
 3. Key pair: an existing one can be reused in the same region (the console shows *Key pair assigned at launch*). The login user is
    **`ec2-user`**. PuTTY must be 0.75 or later. `ssh` cannot read a `.ppk`: export an OpenSSH key with PuTTYgen.
 4. Save the connection under its own name, so it is not mistaken for production.
+5. **The launch form's defaults are unsafe or wrong**: network = the account's default VPC (cannot be changed later), firewall = a *new* group with SSH
+   open to 0.0.0.0/0, size t3.micro, disk 8 GB, and after choosing the VPC any of its subnets. Set key, VPC, subnet, *Select existing security group*,
+   size and disk, then read the Summary.
+6. **Check who you are talking to before the first sign-in**: the server's host key fingerprint is printed in its system log (Actions > Monitor and
+   troubleshoot > Get system log; empty for the first minutes). Compare it with what PuTTY shows, or with `ssh-keyscan <ip> | ssh-keygen -lf -`.
+7. Its public address changes when the server is stopped and started (not on a restart), unless it has an Elastic IP.
 
 ## RDS: snapshot and copy
 
