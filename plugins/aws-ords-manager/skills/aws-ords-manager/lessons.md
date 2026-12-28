@@ -29,6 +29,10 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **After limiting 1521 to your own IP, a sudden timeout usually means your IP changed.**
 - **Do not edit the option group a database shares with others or with old snapshots.** Make a new one per APEX version and switch to it: the
   rehearsal is then the same action as production.
+- **The restore screen starts with *Public access: No* and a different instance size.** Compare every field with production before creating the copy.
+- **A restored copy opens with the default parameter group and gets yours minutes later**, so its scheduled jobs run for a while. Block outbound traffic in
+  its security group from the start.
+- **A restored copy is slow until its storage initialization reaches 100%.** Time nothing before that.
 - **A restored database comes back with the default parameter group**, so its scheduled jobs run, whatever the original used.
 - **An APEX upgrade can fail and break the APEX installation**, for example when the instance is too small to finish it. The apps are then lost
   and the data is not. Export all apps and workspaces first, rehearse on an instance of the same size, and watch CPU, memory and storage.

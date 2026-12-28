@@ -50,8 +50,18 @@ server wearing that group is let in. Attaching a group to a server is therefore 
   - *Option group*: production's own may be used, but **never edited**, because an edit changes every database on it. Upgrade APEX by creating
     a new group for the new version and switching the database to it (Modify > Option group). The old group stays for the snapshots.
     A new group needs the same persistent options as the old one (for example `Timezone`).
-  - *Parameter group*: one of its own (Amazon's `default.*` groups cannot be edited: create a new one) with `job_queue_processes` = 0, so the copy's jobs never start.
+  - *Parameter group*: one of its own (Amazon's `default.*` groups cannot be edited: create a new one) with `job_queue_processes` = 0, so the copy's
+    jobs stop. **Not from the first minute**: RDS opens the copy with the default group and attaches yours a few minutes later, with a restart. Only a
+    security group without outbound rules keeps those first jobs from reaching anyone.
   - *Security group*: the rehearsal one only.
+  - *Also wrong by default*: **Credentials** starts on Secrets Manager (new password, extra cost): choose *Self managed* to
+    keep the snapshot's password. **Instance type** starts on a current m-class: set production's class. **Public access** starts on **No**: set it as
+    production, or a client outside the VPC cannot connect. **Availability Zone** has no preference. **Auto minor version upgrade** is on: turn it off
+    on a rehearsal. The option group, parameter group and auto upgrade are inside *Additional configuration*, which is closed at the bottom.
+- While *Creating*, the console shows the default parameter group as *Applying* and the option group as *Pending apply*; the security group is on from
+  the start. IAM roles (S3 access) are not restored.
+- **Storage initialization**: a restored copy loads its data from the backup in the background and is slow until that reaches 100% (Configuration tab,
+  Primary storage). Do not time an upgrade before then: the times would be too long.
 - First check on the copy: `show parameter job_queue_processes` gives 0.
 - The copy has production's passwords and personal data. Protect it the same way and delete it when done.
 
