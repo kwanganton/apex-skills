@@ -746,5 +746,24 @@ for text_, want in W31_CASES:
         failed += 1
         print('FAIL W31', want, text_[:120], [f[2] for f in findings])
 CASES += W31_CASES
+# W32 USER_ERRORS counted without ATTRIBUTE = 'ERROR' (28 Dec 2026)
+W32_S = ("declare\n  l_n number;\nbegin\n  select count(*) into l_n from user_errors where name = 'P'%s;\n"
+         "  if l_n > 0 then\n    %s;\n  end if;\nend;\n/\n")
+W32_STOP = "raise_application_error(-20001, 'P has errors')"
+W32_CASES = [
+    (W32_S % ('', W32_STOP), True),
+    (W32_S % (" and attribute = 'ERROR'", W32_STOP), False),
+    (W32_S % (" and Attribute <> 'WARNING'", W32_STOP), False),
+    (W32_S % ('', "dbms_output.put_line('P has errors')"), False),
+    ("-- lint-ok W32: warnings must stop it too\n" + W32_S.replace('declare\n  l_n number;\n', '') % ('', W32_STOP), False),
+    ("select line, text from user_errors where name = 'P';\n" + W32_S % (" and attribute = 'ERROR'", W32_STOP), False),
+]
+for text_, want in W32_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W32' for f in findings) != want:
+        failed += 1
+        print('FAIL W32', want, text_[:120], [f[2] for f in findings])
+CASES += W32_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)

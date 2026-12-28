@@ -852,3 +852,10 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 - **Why:** `LENGTH` counts an emoji (any character above U+FFFF) as 1; a CLOB counts it as 2, so `WRITEAPPEND(c, length(x), x)` writes too little.
 - **Fix:** `dbms_lob.append(c, to_clob(x))`, or `length2(x)`. Positions mixed with `DBMS_LOB.INSTR` / `SUBSTR` need `INSTR2` / `SUBSTR2` too.
 - **Not flagged:** `LENGTH2`, and a BLOB with `UTL_RAW.LENGTH`.
+
+## W32: USER_ERRORS counted with its warnings
+
+- **Why:** with PL/SQL warnings on (`PLSQL_WARNINGS`, a setting of the session or of SQL Developer), `USER_ERRORS` also lists warnings
+  (`PLW-...`). A script that counts its rows and raises then stops on valid code, and a trigger it made `DISABLE`d stays off.
+- **Fix:** `select count(*) into l_n from user_errors where name = '...' and attribute = 'ERROR'`, the same in the loop that prints them.
+- **Not flagged:** a script that only shows the rows. Silence a meant one with `-- lint-ok W32: why`.

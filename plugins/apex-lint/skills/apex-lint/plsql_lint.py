@@ -87,6 +87,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W28 TO_CHAR(n, 'fm..0.99') without RTRIM(..., '.'): a whole number prints with a dot at the end ("14.")
   W29 a re-runnable script makes triggers DISABLED and can stop (RAISE) before it enables them: a re-run leaves them off
   W30 a request header (HTTP_USER_AGENT ...) cut with SUBSTR: characters, while the variable / column counts bytes
+  W32 USER_ERRORS counted without ATTRIBUTE = 'ERROR': a compiler warning stops the install of code that is fine
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1282,6 +1283,20 @@ def lint_object_file(path, text):
                                  f'trigger {made[0].group(1).upper()} is made DISABLED and the script can stop with an '
                                  f'error before it is enabled: run again on a working schema, that leaves it off. Enable '
                                  f'the triggers that are VALID first, then check USER_ERRORS and raise'))
+    # W32 (28 Dec 2026, a trigger's install script, found in review): USER_ERRORS also lists compiler warnings (PLW-...)
+    #     when the session has PLSQL_WARNINGS on. A script that counts its rows and raises then stops on valid code, and a
+    #     trigger made DISABLED stays off. Read: SELECT COUNT(...) ... FROM USER_ERRORS up to its ';' without ATTRIBUTE,
+    #     in a script that raises. One finding per script: the first one.
+    if re.search(r'(?i)\braise(?:_application_error)?\b', no_comments):
+        for m in re.finditer(r'(?is)\bselect\s+count\s*\([^;]*?\bfrom\s+(?:user|all|dba)_errors\b[^;]*', no_comments):
+            line = no_comments.count('\n', 0, m.start()) + 1
+            if (re.search(r'(?i)\battribute\b', m.group(0)) or
+                    re.search(r'(?i)lint-ok\s+W32\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1]))):
+                continue
+            findings.append((str(path), line, 'W32',
+                             "USER_ERRORS also holds compiler warnings: counted without attribute = 'ERROR', a warning "
+                             "stops the install of code that compiled. Add  and attribute = 'ERROR'"))
+            break
     # E29 (17 Dec 2026, APP LICENCE_API.SET_TEMPLATE: "update registration set licence_template = case when p_code =
     #     default_template(p_registration_id) ...", and DEFAULT_TEMPLATE selects from REGISTRATION: ORA-04091 table
     #     APP.REGISTRATION is mutating, trigger/function may not see it, on every call from page 41). A PL/SQL function
