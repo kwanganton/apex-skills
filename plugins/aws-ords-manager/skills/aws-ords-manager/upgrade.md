@@ -61,6 +61,9 @@ sudo ./ords-diag.sh
 1. Create a **new option group** for the new version (`APEX`, `APEX-DEV`, and every other option the current group has). Switch the instance to
    it: Modify > Option group, apply immediately, wait for *available*. Do not edit the current group: other databases and old snapshots use it.
    After the rehearsal, use the same group for production.
+   Console form: the APEX version starts on the **oldest** in the list, and the option name may start on another option than the one you want.
+   `TIMEZONE`, if the current group has it, must get the same value, as it is permanent; do not confuse it with `TIMEZONE_FILE_AUTOUPGRADE`.
+   A restored copy of several hundred GB can need most of a day to load its storage: wait for 100% before timing the upgrade.
 2. If APEX uses Oracle's CDN: `select version_no from apex_release;`, then
    `exec apex_instance_admin.set_parameter('IMAGE_PREFIX', 'https://static.oracle.com/cdn/apex/<version>/');` and `commit;`.
    Otherwise put the new version's images on the web server. Wrong or missing: pages open without styles.
