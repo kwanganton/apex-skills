@@ -4,7 +4,6 @@
 
 These steps are written from manuals and planning. Try them on a copy, and expect surprises.
 
-- `ords-install.sh` (v1.2.0) against RDS: its author has not tried it either. Also with releases as old as ORDS 22.x.
 - `ords-upgrade.sh` from ORDS 22.x (its author tested from 24.4 up, and used it on RDS from 26.1 to 26.3).
 - An APEX option upgrade on RDS, and which network grants carry over.
 - The script's own RDS snapshot (`RDS_INSTANCE_ID`): its author tested it only against a stand-in.
@@ -34,6 +33,10 @@ These steps are written from manuals and planning. Try them on a copy, and expec
   its security group from the start.
 - **Test the `ORDS_PUBLIC_USER` password before the upgrade day.** A running ORDS signs in from its own wallet, so an outdated note goes unnoticed until a new
   server needs it. `select password_change_date from dba_users where username = 'ORDS_PUBLIC_USER'` shows when it last changed.
+- **`ords-install.sh` v1.2.0 works against RDS and with ORDS 22.2 on Java 17** (joining an existing schema; about a minute).
+- **Apps that require HTTPS can send a rehearsal visitor to the live server** when opened over plain http. Put Apache with TLS in front first and set
+  `X-Forwarded-Proto: https`. Use `Header edit Location ^http:// https://` without `always` for redirects that come from ORDS.
+- **`httpd -t` fails right after installing mod_ssl on Amazon Linux 2023**, as its default certificate does not exist yet: `sudo systemctl start httpd-init`.
 - **A restored copy is slow until its storage initialization reaches 100%.** Time nothing before that.
 - **A restored database comes back with the default parameter group**, so its scheduled jobs run, whatever the original used.
 - **An APEX upgrade can fail and break the APEX installation**, for example when the instance is too small to finish it. The apps are then lost
