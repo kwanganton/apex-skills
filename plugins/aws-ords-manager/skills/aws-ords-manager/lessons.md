@@ -32,6 +32,8 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **The restore screen starts with *Public access: No* and a different instance size.** Compare every field with production before creating the copy.
 - **A restored copy opens with the default parameter group and gets yours minutes later**, so its scheduled jobs run for a while. Block outbound traffic in
   its security group from the start.
+- **Test the `ORDS_PUBLIC_USER` password before the upgrade day.** A running ORDS signs in from its own wallet, so an outdated note goes unnoticed until a new
+  server needs it. `select password_change_date from dba_users where username = 'ORDS_PUBLIC_USER'` shows when it last changed.
 - **A restored copy is slow until its storage initialization reaches 100%.** Time nothing before that.
 - **A restored database comes back with the default parameter group**, so its scheduled jobs run, whatever the original used.
 - **An APEX upgrade can fail and break the APEX installation**, for example when the instance is too small to finish it. The apps are then lost
