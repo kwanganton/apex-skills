@@ -542,6 +542,19 @@ Newest lessons are added at the end of their section.
   inside the control's wrapper, so the mouse can move into it; also open on keyboard focus and tap, Escape closes. On scroll move the box with its
   control. Each control closes only its own box. A locked control is `aria-disabled`, not `disabled`, so hover and focus still work.
 
+### L67 Fields that look editable to people who cannot save them
+- **Cause:** the Save button had a condition, the regions holding the form items did not; and one submit button saved only part of the form.
+- **Fix:** every region with form items gets the Save button's condition, turned round, as its read-only condition
+  (`p_plug_read_only_when_type` EXPRESSION, `..._when`, `..._when2` PLSQL). With more than one submit button, each region is read only for whoever
+  sees only the button that does not save it.
+
+### L68 Access that depends on a field the user may change
+- **Cause:** an access function reads columns (partner, manager, owner ...) that an ordinary edit right can change, and the save process
+  never compared the old value with the new one.
+- **Fix:** list the columns every access function reads. For each one a form can change, the save process compares old and new and refuses
+  people who would give themselves access. Keep the list in the access function short, and ask for the role itself, not for "a FULL level plus
+  a firm-wide scope", which two smaller roles can add up to.
+
 ## Template for a new lesson
 
 ```
