@@ -48,3 +48,12 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **A restored database comes back with the default parameter group**, so its scheduled jobs run, whatever the original used.
 - **An APEX upgrade can fail and break the APEX installation**, for example when the instance is too small to finish it. The apps are then lost
   and the data is not. Export all apps and workspaces first, rehearse on an instance of the same size, and watch CPU, memory and storage.
+- **An old pool without `plsql.gateway.mode` works on ORDS 22.2 and not on 26.** Seen with 26.3.2: without the setting every APEX page answers 404. `ords install` therefore adds `proxied`, which runs pages
+  through the gateway user (usually `APEX_PUBLIC_USER`); if that account is locked, every page fails with ORA-28000. Either unlock it, or set `direct` (pages run as the pool's own user) after the
+  upgrade and restart ORDS. Check `pool.xml` and the account before the upgrade.
+- **"All pools VALID" and a 302 on `/ords/` do not prove that APEX works.** After an upgrade, open real pages and look at their titles.
+- **The password in the ORDS wallet belongs to the exact connection text** (`@//host:1521/service`). Changing the host, or only the capitals of the service name, gives "database password secret is missing".
+- **Rehearse with production's own `pool.xml` and account states**, with only the host changed. A fresh install on the test server hides such differences.
+- **ORDS 22.2 kept serving APEX on tables upgraded to 26.3.2** in our test, so putting the old program back can be enough. Test this on your own copy, and keep the database snapshot anyway.
+- **When the last site leaves an old server**, look for what else ran only there: certificate renewals, scheduled jobs, log checks.
+- **Amazon Linux 2023 stays on its release until told otherwise.** For security updates: `dnf upgrade --security --releasever=latest`, then restart what `needs-restarting -s` names.
