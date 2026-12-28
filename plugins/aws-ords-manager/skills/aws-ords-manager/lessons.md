@@ -57,3 +57,6 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **ORDS 22.2 kept serving APEX on tables upgraded to 26.3.2** in our test, so putting the old program back can be enough. Test this on your own copy, and keep the database snapshot anyway.
 - **When the last site leaves an old server**, look for what else ran only there: certificate renewals, scheduled jobs, log checks.
 - **Amazon Linux 2023 stays on its release until told otherwise.** For security updates: `dnf upgrade --security --releasever=latest`, then restart what `needs-restarting -s` names.
+- **An Elastic IP without an instance is not automatically unused.** RDS databases and load balancers leave "Associated instance ID" empty. Look at the association ID, and at EC2 > Network interfaces > Description
+  (`RDSNetworkInterface` = a database), before releasing one. First delete DNS names that point at it, or its next owner can serve pages on your name.
+- **Deleting a load balancer does not delete its security groups**, and AWS refuses to delete a group that is in use.
