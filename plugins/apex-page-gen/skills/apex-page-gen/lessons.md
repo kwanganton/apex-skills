@@ -649,6 +649,13 @@ Newest lessons are added at the end of their section.
 ### L88 Fields that are read only for the person who typed them
 - **Fix:** when a page is filled in for somebody, judge permission, display condition **and** read-only condition (item, else its region, else the page) as the person who typed it.
 
+### L89 A test script run after page imports in the same connection
+- **Cause:** an import leaves its app in `v('APP_ID')`, with no session and no parsing schema. Code that asks APEX about a condition then gets an internal error, APEX **rolls back the caller's
+  transaction**, and its error flag stays on for the rest of the connection.
+- **Fix:** a test starts with `apex_session.detach` (when there is a session), `apex_application.g_flow_id := null` and `apex_application.g_unrecoverable_error := false`; it prints why a permission
+  check failed instead of only that it did; and it checks at the end that its rows are really gone. When a test fails, read `apex_debug_messages` first: `apex_debug.error` is written there even
+  with debug off.
+
 ## Template for a new lesson
 
 ```
