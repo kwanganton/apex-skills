@@ -656,6 +656,13 @@ Newest lessons are added at the end of their section.
   check failed instead of only that it did; and it checks at the end that its rows are really gone. When a test fails, read `apex_debug_messages` first: `apex_debug.error` is written there even
   with debug off.
 
+### L90 A check before the form's save reads the row as it was
+- **Cause:** an after-submit check runs before the form process, so a function that reads the table sees the old values.
+- **Fix:** compare the page items the check depends on with the row, and refuse when one of them changes in the same save ("save this first, then close"); or repeat the check after the save.
+
+### L91 A check on the past mixes a value from the history with one of today's row
+- **Fix:** take every value of a past state from the history, or leave the other column out of the rule. Test with a save that changes both.
+
 ## Template for a new lesson
 
 ```
