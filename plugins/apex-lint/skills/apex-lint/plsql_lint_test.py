@@ -746,6 +746,26 @@ for text_, want in W31_CASES:
         failed += 1
         print('FAIL W31', want, text_[:120], [f[2] for f in findings])
 CASES += W31_CASES
+# W33 a short VARCHAR2 that grows in a loop (28 Dec 2026)
+W33_P = ("create or replace function f return varchar2 is\n    l_list varchar2(%s);\n    l_n number := 0;\nbegin\n    for %s loop\n"
+         "        l_n := l_n + 1;\n        %s\n    end loop;\n    l_list := l_list || '.';\n    return l_list;\nend f;\n/\n")
+W33_ROWS = '(select name from people)'
+W33_CASES = [
+    (W33_P % (4000, 'r in ' + W33_ROWS, "l_list := l_list || ', ' || r.name;"), True),
+    (W33_P % (500, 'r in ' + W33_ROWS, "if l_n > 1 then L_LIST := l_list || ', '; end if;"), True),
+    (W33_P % (32767, 'r in ' + W33_ROWS, "l_list := l_list || ', ' || r.name;"), False),
+    (W33_P % (4000, 'i in 1..10', "l_list := l_list || ', ' || i;"), False),
+    (W33_P % (4000, 'r in ' + W33_ROWS, "if length(l_list) < 3000 then l_list := l_list || ', ' || r.name; end if;"), False),
+    (W33_P % (4000, 'r in ' + W33_ROWS, "l_list := substr(l_list || ', ' || r.name, 1, 4000);"), False),
+    (W33_P % (4000, 'r in ' + W33_ROWS, "-- lint-ok W33: at most seven days\n        l_list := l_list || ', ' || r.name;"), False),
+]
+for text_, want in W33_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W33' for f in findings) != want:
+        failed += 1
+        print('FAIL W33', want, text_[:200], [f[2] for f in findings])
+CASES += W33_CASES
 # W32 USER_ERRORS counted without ATTRIBUTE = 'ERROR' (28 Dec 2026)
 W32_S = ("declare\n  l_n number;\nbegin\n  select count(*) into l_n from user_errors where name = 'P'%s;\n"
          "  if l_n > 0 then\n    %s;\n  end if;\nend;\n/\n")

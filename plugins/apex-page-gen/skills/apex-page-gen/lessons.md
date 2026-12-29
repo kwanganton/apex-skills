@@ -555,6 +555,31 @@ Newest lessons are added at the end of their section.
   people who would give themselves access. Keep the list in the access function short, and ask for the role itself, not for "a FULL level plus
   a firm-wide scope", which two smaller roles can add up to.
 
+### L69 "Looked up once per query" in a view, but repeated for every row
+- **Cause:** Oracle merges the one-row query into the rest, so each function call in it runs again for every row (25,372 calls for 8,000
+  rows; `where rownum = 1` does not stop it). And the access function ran once per task, before the cheaper tests written above it.
+- **Fix:** in the one-row query write each look-up as its own `(select pkg.f(...) from dual)`: it runs once (3 calls). Decide access once per parent
+  record, not per child: `case when me.sees_all = 'Y' then 1 when <cheap link> then (select case when pkg.has_access(me.user_id, t.parent_id) = 'Y' then
+  1 else 0 end from dual) else 0 end = 1`. CASE keeps the order, an OR does not; a number as the result lets Oracle remember many answers.
+- **Check:** compare the rows of the old and the new rule for every kind of user before installing. `WITH FUNCTION` lets the read-only login run the
+  package's rules on simulated rows. Count the calls (`dbms_application_info.set_client_info`), and time repeated runs: the first one is mostly parsing.
+
+### L70 A status that says "fine" when nothing is known
+- **Cause:** `if days < 0 ... elsif days <= 14 ... else 'ON_TRACK'`: every comparison with an empty value is unknown, so it falls through to ELSE; and
+  `else days || ' days'` joins text to nothing.
+- **Fix:** give "not known" its own code, colour, count and place in the sort order; end such a CASE with a tested WHEN, not an ELSE. Try each page with
+  empty dates, no child records, one record, and many late ones.
+
+### L71 A classic report that ignores its query's ORDER BY from the first visit
+- **Cause:** when the first column of a classic report is visible and sortable and no default sort is set, APEX sorts by it on the first view and saves
+  that as the user's sort. Reports whose first column is hidden (the ID) had no such preference and kept the query's order.
+- **Fix:** put a hidden column (the key) first in the query, or switch sorting off (`p_disable_sort_column=>'Y'`), or set a default sort. The saved
+  sort outlives a reinstall (L11), so also give the region a new id. Check: `apex_workspace_preferences` where `preference_name like 'FSP%SORT'`.
+
+### L72 A heading that sorts dates and days as text
+- **Fix:** the visible column is the date / number / rank itself, and its HTML expression (or link text) shows the text from a hidden column beside it. Make
+  the sort value never empty where the text or a link must show for empty ones too (`nvl(d, date '9999-12-31')`).
+
 ## Template for a new lesson
 
 ```

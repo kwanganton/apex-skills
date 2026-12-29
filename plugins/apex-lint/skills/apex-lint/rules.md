@@ -859,3 +859,10 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   (`PLW-...`). A script that counts its rows and raises then stops on valid code, and a trigger it made `DISABLE`d stays off.
 - **Fix:** `select count(*) into l_n from user_errors where name = '...' and attribute = 'ERROR'`, the same in the loop that prints them.
 - **Not flagged:** a script that only shows the rows. Silence a meant one with `-- lint-ok W32: why`.
+
+## W33: a short text variable that grows in a loop
+
+- **Why:** `l_list := l_list || ...` in a loop over rows has no limit; the variable has one. `ORA-06502: character string buffer too small`.
+- **Fix:** name the first few and count the rest ("... and 35 more"), which also reads better; or a CLOB when all of it is needed.
+- **Not flagged:** `varchar2(32767)`, a loop over fixed numbers (`for i in 1..10`), an `if length(x) < ...` before adding, `substr(x || ..., 1, n)`.
+  Silence a meant one with `-- lint-ok W33: why`.

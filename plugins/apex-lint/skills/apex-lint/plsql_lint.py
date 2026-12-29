@@ -88,6 +88,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W29 a re-runnable script makes triggers DISABLED and can stop (RAISE) before it enables them: a re-run leaves them off
   W30 a request header (HTTP_USER_AGENT ...) cut with SUBSTR: characters, while the variable / column counts bytes
   W32 USER_ERRORS counted without ATTRIBUTE = 'ERROR': a compiler warning stops the install of code that is fine
+  W33 a VARCHAR2 of at most 4000 that grows by || in a loop over rows: ORA-06502 once there are enough rows
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -600,6 +601,29 @@ def check_loop_and_dynamic_sql(clean, where, line_of, raw=None):
         if re.search(r'\binto\b', head, re.I):
             add(m.start(), 'W8',
                              'SELECT INTO inside a loop runs one query per row: join it into the loop\'s cursor')
+    # W33 (28 Dec 2026, a written overview that listed every late record, found in review with real numbers of rows): a text
+    #     variable of at most 4000 characters that grows by || in a loop fails with ORA-06502 once there are enough rows; with
+    #     test data it never does. Read: "x := x || ..." inside a loop, and the VARCHAR2 size x is declared with. Not
+    #     flagged: a loop over fixed numbers (FOR i IN 1..10), and an IF in the loop that looks at LENGTH before adding.
+    for m in re.finditer(r'(?<![\w$#.:])([a-z_][\w$#]*)\s*:=\s*\1\s*\|\|', clean, re.I):
+        if not loop_depth(clean, m.start()):
+            continue
+        d = re.search(r'(?<![\w$#.])' + re.escape(m.group(1)) + r'\s+varchar2\s*\(\s*(\d+)', clean[:m.start()], re.I)
+        if not d or int(d.group(1)) > 4000:
+            continue
+        # the innermost loop still open here: its LOOP word, and what stands before it
+        depth, at = 0, None
+        for k in reversed(list(re.finditer(r'\bend\s+loop\b|\bloop\b', clean[:m.start()], re.I))):
+            depth += -1 if k.group(0).lower().startswith('end') else 1
+            if depth == 1:
+                at = k.start()
+                break
+        if re.search(r'\bin\s+(?:reverse\s+)?\d+\s*\.\.\s*\d+\s*$', clean[max(0, at - 60):at], re.I):
+            continue
+        if re.search(r'\blengthb?\s*\(\s*' + re.escape(m.group(1)) + r'\b', clean[at:m.start()], re.I):
+            continue
+        add(m.start(), 'W33', f'{m.group(1)} is VARCHAR2({d.group(1)}) and grows with every row of the loop: ORA-06502 once there '
+            'are enough rows. Name the first few and count the rest, or use a CLOB')
     # W9: NOT IN (subquery) returns no rows at all when the subquery returns one NULL: use NOT EXISTS
     for m in re.finditer(r'\bnot\s+in\s*\(\s*(select|with)\b', clean, re.I):
         add(m.start(), 'W9',
