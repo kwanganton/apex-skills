@@ -611,6 +611,14 @@ Newest lessons are added at the end of their section.
 - **Fix:** put `<input type="hidden" name="f50">` in that page view's `wwvFlowForm`; the process reads `apex_application.g_f50(1)`. Check user, app, page, company,
   status and `:REQUEST`, and raise when the mark does not fit. Not yet proven on a live app: confirm on the first install.
 
+### L80 A browser call that takes an address, on a page with `<base href="/ords/">`
+- **Cause:** APEX pages have `<base href="/ords/">`: an empty or relative address (also in `fetch`, `new URL(x, document.baseURI)`, `register`) starts there, not at the page.
+- **Fix:** give the full address (`location.origin + location.pathname`). A stand-in page for tests gets the same `<base>`.
+
+### L81 `#NAME!ATTR#` of a column that is shown through an HTML expression
+- **Cause:** in a classic report `#COLUMN#` in another column's HTML expression brings the column as it is drawn, its own HTML expression included.
+- **Fix:** a hidden column with the plain value for attributes, labels and scripts.
+
 ## Template for a new lesson
 
 ```
