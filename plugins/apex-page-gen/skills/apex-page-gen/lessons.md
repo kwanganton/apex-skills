@@ -726,6 +726,8 @@ Newest lessons are added at the end of their section.
   with an integrity hash, loaded only then: 2 to 4 seconds) and put it in the upload with a `DataTransfer`, then trigger `change`; hold the submit back meanwhile
   (`apexbeforepagesubmit`, `apex.event.gCancelFlag = true`). For an iPhone set `accept` to `image/jpeg,image/png`: it converts the photo itself. The server refuses
   anything that is not a JPEG or PNG, by its bytes. Test in headless Edge with real photos, on a local web server (`--virtual-time-budget` stops the converter's worker).
+  Do not raise `apexbeforepagesubmit` by hand on a live form to test the hold: a security check (Turnstile) that listens to it can send the page afterwards. Call the
+  handler's own code, or test on a copy.
 
 ### L107 A file check that looks at one name while the save takes several
 - **Fix:** check exactly what the save will take: loop over `apex_string.split(:ITEM, ':')`, test every file, and refuse when the number of files found is not the one expected.
