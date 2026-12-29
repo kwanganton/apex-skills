@@ -580,6 +580,15 @@ Newest lessons are added at the end of their section.
 - **Fix:** the visible column is the date / number / rank itself, and its HTML expression (or link text) shows the text from a hidden column beside it. Make
   the sort value never empty where the text or a link must show for empty ones too (`nvl(d, date '9999-12-31')`).
 
+### L73 Two roles that add up to more than either gives
+- **Cause:** "may they" was `has_permission(user, X)` and "which records" was `get_user_scope(user)`: the permission of one role met the widest scope of
+  another. A page process that asks `require_permission('X')` next to a record check has the same hole.
+- **Fix:** ask one question per record: does permission X reach it, through a role that grants X (`has_engagement_access(user, id, 'X')`). The same for a level: the
+  Full level counts only within the scope of the role that gives Full. Then go through every place that asks only "has the right somewhere": a link in a
+  row (it now leads to a refusal), a download region, a change log, a count over two scoped views that no longer cover the same records.
+- **Check:** run old and new rules side by side for every single role (nothing may change) and every pair and triple (an answer "yes" must come from rights
+  that each reach the record). The packages' own functions run as local functions of a read-only block, on simulated links to a record.
+
 ## Template for a new lesson
 
 ```
