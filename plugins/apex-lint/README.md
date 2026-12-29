@@ -86,6 +86,7 @@ Exit code 1 when there is an E finding, so it works as a git pre-commit hook.
 | W24 | SQLERRM / FORMAT_ERROR_STACK logged without FORMAT_ERROR_BACKTRACE (G-5080) | log has no line number |
 | W25 | `SELECT SYSDATE / seq.NEXTVAL INTO x FROM DUAL` (G-7810) | needless SQL round trip |
 | W26 | TRUNC / TO_CHAR on a column, or UPPER / LOWER on a column matched to an input, in a WHERE (PSR-105) | no index use, every row read |
+| W35 | a guard `if instr(f(x), ...) = 0 then raise` without NVL | for an empty (NULL) list nothing is refused, no error |
 
 Details, wrong / right examples and fixes: `skills/apex-lint/rules.md`.
 

@@ -95,6 +95,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W33 a VARCHAR2 of at most 4000 that grows by || in a loop over rows: ORA-06502 once there are enough rows
   W34 EXECUTE IMMEDIATE 'alter ... compile' without a handler for ORA-24344: a unit with errors stops the script before it
       lists them
+  W35 a guard "if instr(f(x), ...) = 0 then" without NVL: when the list is NULL the test is never true and nothing is refused
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -655,6 +656,23 @@ def check_loop_and_dynamic_sql(clean, where, line_of, raw=None):
             continue
         add(m.start(), 'W33', f'{m.group(1)} is VARCHAR2({d.group(1)}) and grows with every row of the loop: ORA-06502 once there '
             'are enough rows. Name the first few and count the rest, or use a CLOB')
+    # W35 (29 Dec 2026, a "may this person do it" check, found in review): "if instr(allowed_actions(...), ':APPROVE:') = 0 then
+    #     raise ..." lets everybody through whose list is NULL (nothing allowed): INSTR(NULL, ...) is NULL, and NULL = 0 is not
+    #     true. Read: IF / ELSIF ... INSTR whose first argument is a function call or a bind variable, compared with = 0. Not
+    #     flagged: NVL / COALESCE around it or inside it, a first argument joined with || to a text, and "... is null or".
+    for m in re.finditer(r'(?<![\w$#.])instr\s*\(', clean, re.I):
+        args = call_args(clean, m.end() - 1)
+        if args is None or not re.match(r'\)\s*=\s*0\b', clean[m.end() + len(args):]):
+            continue
+        # the first argument: up to the first comma outside inner brackets
+        first = next((args[:i] for i, ch in enumerate(args) if ch == ',' and args[:i].count('(') == args[:i].count(')')), args)
+        if '||' in first or re.match(r'\s*(?:nvl|coalesce)\s*\(', first, re.I) or not re.search(r'\(|^\s*:', first):
+            continue
+        before = clean[statement_start(clean, m.start()):m.start()]
+        if not re.search(r'(?:^|\b)(?:if|elsif)\b(?:(?!\bthen\b).)*$', before, re.I | re.S) or re.search(r'\bis\s+null\s+or\b', before, re.I):
+            continue
+        add(m.start(), 'W35', 'INSTR of a value that can be NULL, compared with 0: for NULL the test is never true, so the refusal is '
+            'skipped. Write nvl(instr(...), 0) = 0')
     # W9: NOT IN (subquery) returns no rows at all when the subquery returns one NULL: use NOT EXISTS
     for m in re.finditer(r'\bnot\s+in\s*\(\s*(select|with)\b', clean, re.I):
         add(m.start(), 'W9',

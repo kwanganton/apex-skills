@@ -609,7 +609,7 @@ Newest lessons are added at the end of their section.
 
 ### L79 One submit tied to one record: a hidden f50, not a cookie
 - **Fix:** put `<input type="hidden" name="f50">` in that page view's `wwvFlowForm`; the process reads `apex_application.g_f50(1)`. Check user, app, page, company,
-  status and `:REQUEST`, and raise when the mark does not fit. Not yet proven on a live app: confirm on the first install.
+  status and `:REQUEST`, and raise when the mark does not fit. Proven on a live app on 28 Dec 2026: two records typed offline, each saved once.
 
 ### L80 A browser call that takes an address, on a page with `<base href="/ords/">`
 - **Cause:** APEX pages have `<base href="/ords/">`: an empty or relative address (also in `fetch`, `new URL(x, document.baseURI)`, `register`) starts there, not at the page.
@@ -618,6 +618,21 @@ Newest lessons are added at the end of their section.
 ### L81 `#NAME!ATTR#` of a column that is shown through an HTML expression
 - **Cause:** in a classic report `#COLUMN#` in another column's HTML expression brings the column as it is drawn, its own HTML expression included.
 - **Fix:** a hidden column with the plain value for attributes, labels and scripts.
+
+### L82 An Ajax call from a script on every page, to a process that only one page has
+- **Cause:** `apex.server.process("X")` looks for X on the page that asks, then among the application's processes; never on another page.
+- **Fix:** a call used by a script on every page is an application process (On Demand). It can be called from public pages as well, so it always carries an
+  authorization scheme. A stand-in server for tests refuses names the app does not have at that place (`offline_kit/test/phone_test.mjs` reads them from the generator).
+
+### L83 "Look it up, else insert it" without a handler for the same row coming twice
+- **Fix:** a nested block round the insert, `when dup_val_on_index then` look it up again, and raise only when it is still not there.
+
+### L84 A History section that shows what the child pages refuse
+- **Cause:** the history view asked one question for all tables ("may they open the parent?").
+- **Fix:** in the view, give each table the right its own page asks for, on that record; deleted rows from the copy before the delete.
+
+### L85 A second save process that checks rights after the form's own save
+- **Fix:** run the extra save before the form process (the record exists already), or raise a message instead of returning quietly.
 
 ## Template for a new lesson
 

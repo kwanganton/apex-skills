@@ -878,6 +878,14 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 
 - **Fix:** run it in a small procedure that handles -24344, then read USER_ERRORS.
 
+## W35: INSTR of an empty value as the test that refuses
+
+- **Why:** `INSTR(NULL, ...)` is NULL, and `NULL = 0` is not true, so the IF is skipped. No error, no log entry.
+- **Fix:** `if nvl(instr(allowed_actions(...), ':APPROVE:'), 0) = 0 then`. The other way round (`> 0` to allow) is safe.
+- **Lesson for tests:** the page hid the buttons and the function that lists the actions was right, so every test passed. Test the action itself
+  with somebody who has no right at all.
+- **Not flagged:** `> 0`, NVL / COALESCE around or inside, a first argument joined to a text with `||`, a plain variable, SQL statements.
+
 ## W33: a short text variable that grows in a loop
 
 - **Why:** `l_list := l_list || ...` in a loop over rows has no limit; the variable has one. `ORA-06502: character string buffer too small`.

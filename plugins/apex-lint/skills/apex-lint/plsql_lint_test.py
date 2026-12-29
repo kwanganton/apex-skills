@@ -809,6 +809,15 @@ NEW_CASES = [
     ('W34', "begin\n  execute immediate 'alter package p compile body';\nexception when others then dbms_output.put_line(sqlerrm);\nend;\n/\n", False),
     ('W34', "declare\n  e exception;\n  pragma exception_init(e, -24344);\nbegin\n  execute immediate 'alter view v compile';\nend;\n/\n", False),
     ('W34', "begin\n  execute immediate 'alter table t add (c number)';\nend;\n/\n", False),
+    # W35 INSTR of a possible NULL = 0 as a guard (29 Dec 2026)
+    ('W35', "begin\n  if instr(actions(1, 2), ':' || 'X' || ':') = 0 then\n    raise_application_error(-20001, 'no');\n  end if;\nend;\n/\n", True),
+    ('W35', "begin\n  if 1 = 1 and instr(pkg.actions(1), ':X:') = 0 then\n    raise_application_error(-20001, 'no');\n  end if;\nend;\n/\n", True),
+    ('W35', "begin\n  if nvl(instr(actions(1, 2), ':X:'), 0) = 0 then\n    raise_application_error(-20001, 'no');\n  end if;\nend;\n/\n", False),
+    ('W35', "begin\n  if instr(nvl(actions(1), '-'), ':X:') = 0 then\n    raise_application_error(-20001, 'no');\n  end if;\nend;\n/\n", False),
+    ('W35', "begin\n  if instr(':' || actions(1) || ':', ':X:') = 0 then\n    raise_application_error(-20001, 'no');\n  end if;\nend;\n/\n", False),
+    ('W35', "begin\n  if instr(actions(1), ':X:') > 0 then\n    null;\n  end if;\nend;\n/\n", False),
+    ('W35', "declare\n  l_n number;\nbegin\n  select count(*) into l_n from t where instr(upper(name), 'X') = 0;\nend;\n/\n", False),
+    ('W35', "declare\n  l_a varchar2(9) := 'a';\nbegin\n  if instr(l_a, 'X') = 0 then\n    l_a := 'b';\n  end if;\nend;\n/\n", False),
 ]
 for rule, text_, want in NEW_CASES:
     findings.clear()
