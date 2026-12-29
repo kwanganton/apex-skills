@@ -1587,10 +1587,11 @@ def lint_apex_file(path, text):
                    'display_when_condition': 'display_condition_type'}
         lang_of = {'plug_display_when_condition': 'plug_display_when_cond2', 'display_when_condition': 'display_when_cond2'}
         for cond, type_param in type_of.items():
-            m = re.search(rf",p_{cond}=>'((?:[^']|'')*)'", body)
+            # one string, or several lines in wwv_flow_string.join(...) (29 Dec 2026: the second kind was never read)
+            m = re.search(rf",p_{cond}=>" + VALUE, body, re.S)
             if not m:
                 continue
-            code = unq(m.group(1))
+            code = join_lits(m.group(1))
             ctype = re.search(rf",p_{type_param}=>'(\w+)'", body)
             ctype = ctype.group(1).upper() if ctype else 'EXPRESSION'
             lang = re.search(rf",p_{lang_of.get(cond, cond + '2')}=>'(\w+)'", body)
@@ -1601,7 +1602,11 @@ def lint_apex_file(path, text):
                 pieces.append('select 1 into x from dual where ' + code + ';')
             elif ctype in ('EXPRESSION', 'PLSQL_EXPRESSION'):
                 pieces.append('x := ' + code + ';')                          # wrapped so the rules see PL/SQL
-            elif ctype in ('FUNCTION_BODY', 'PLSQL_FUNCTION_BODY'):
+            elif ctype == 'FUNC_BODY_RETURNING_ERR_TEXT':                    # a validation that gives the message to show
+                pieces.append('declare function f return varchar2 is begin ' + code + ' end f; begin null; end;')
+            # a validation's own name for a function body: until 29 Dec 2026 it was not read, and two validations with a
+            # subquery in the RETURN (E5) went into live apps
+            elif ctype in ('FUNCTION_BODY', 'PLSQL_FUNCTION_BODY', 'FUNC_BODY_RETURNING_BOOLEAN'):
                 pieces.append('declare function f return boolean is begin ' + code + ' end f; begin null; end;')
         for piece in pieces:
             check_plsql(piece, label)

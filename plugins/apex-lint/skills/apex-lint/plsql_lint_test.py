@@ -908,6 +908,24 @@ for rule, text_, want in E35_CASES:
         failed += 1
         print('FAIL', rule, want, text_[:300], [f[2] for f in findings])
 CASES += E35_CASES
+# which validations of a page are read (29 Dec 2026): two in live apps had a subquery in the RETURN and were never looked at, as
+# a validation has its own names for a function body and its code usually stands in wwv_flow_string.join(...)
+V = ("wwv_flow_imp_page.create_page_validation(\n p_id=>1\n,p_validation_name=>'V'\n,p_validation=>wwv_flow_string.join(wwv_flow_t_varchar2(\n"
+     "'-- a note',\n%s))\n,p_validation2=>'PLSQL'\n,p_validation_type=>'%s'\n);\n")
+VALIDATION_CASES = [
+    ('E5', V % ("'return not exists (select 1 from t where id = :P1_ID);'", 'FUNC_BODY_RETURNING_BOOLEAN'), True),
+    ('E5', V % ("'return to_number(:P1_A) >= nvl((select b from t where id = :P1_ID), 0);'", 'FUNC_BODY_RETURNING_BOOLEAN'), True),
+    ('E5', V % ("'return case when (select b from t) = 1 then ''No'' end;'", 'FUNC_BODY_RETURNING_ERR_TEXT'), True),
+    ('E5', V % ("'declare l_n number; begin select count(*) into l_n from t where id = :P1_ID; return l_n = 0; end;'", 'FUNC_BODY_RETURNING_BOOLEAN'), False),
+    ('E5', V % ("'select 1 from t where id = (select max(id) from t)'", 'NOT_EXISTS'), False),
+]
+for rule, text_, want in VALIDATION_CASES:
+    findings.clear()
+    lint_apex_file(pathlib.Path('page_test.sql'), text_)
+    if any(f[2] == rule for f in findings) != want:
+        failed += 1
+        print('FAIL validation', rule, want, text_[:300], [f[2] for f in findings])
+CASES += VALIDATION_CASES
 # which checks a file gets (29 Dec 2026): a package that calls APEX's import, or a script that only names it, is ordinary code; an
 # export, with its import calls at the start of a line, is not
 import tempfile  # noqa: E402

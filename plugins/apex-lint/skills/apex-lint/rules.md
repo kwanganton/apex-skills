@@ -84,6 +84,10 @@ write `'Today''s ...'` in the PL/SQL.
 
 ## E5: a subquery inside a PL/SQL expression
 
+**Also in a validation's function body** (`return not exists (select ...);`), read since 29 Dec 2026: two such validations were in live apps since
+November, because the lint did not know the type names `FUNC_BODY_RETURNING_BOOLEAN` / `..._ERR_TEXT` and skipped code written on several lines.
+APEX's own code checker found them. Saving on such a page fails for everybody. Use a validation of type *No Rows returned*, or select into a variable first.
+
 **Why it fails.** PL/SQL allows a query only as a SQL statement, never inside an expression: PLS-00405. An APEX
 condition of type "Expression" in PL/SQL is such an expression, so the page fails with "Error processing condition"
 when it opens.
