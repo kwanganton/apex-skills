@@ -59,6 +59,9 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **Amazon Linux 2023 stays on its release until told otherwise.** For security updates: `dnf upgrade --security --releasever=latest`, then restart what `needs-restarting -s` names.
 - **An Elastic IP without an instance is not automatically unused.** RDS databases and load balancers leave "Associated instance ID" empty. Look at the association ID, and at EC2 > Network interfaces > Description
   (`RDSNetworkInterface` = a database), before releasing one. First delete DNS names that point at it, or its next owner can serve pages on your name.
+- **Look at the backup window before choosing the hour** (RDS > the database > Maintenance & backups; it is in UTC). A change should not meet the nightly backup.
+- **Look for waiting maintenance as well.** The console warns that *Apply immediately* also applies pending maintenance, such as an operating system update (about 10 minutes more).
+- **Oracle 19c release update on RDS, measured once** (500 GB, 4 vCPU): 5 minutes away. RDS makes its own backup before and after.
 - **After an APEX upgrade compare broken objects by name, not by count.** One repaired and one newly broken object give the same number. Save `owner | type | name` of every invalid object before, and look only at lines that are new.
 - **A check script must fail on a database that was never upgraded.** Print the server name and the version, and compare with an expected value; "no rows selected" must not mean good in one part and bad in another.
 - **To test many sites on a copy**, start a separate browser profile with `--host-resolver-rules="MAP <name> <test server IP>, ..."`. A site that forwards to another name needs both names in the list, or you end up on the live one.
