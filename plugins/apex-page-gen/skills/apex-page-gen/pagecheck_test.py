@@ -254,6 +254,10 @@ CASES = [
     ('G22 target without the offset', TARGET.replace('apex_application_install.set_offset(0);\n', '') + IMPORT + HEAD + page() + END, {'G22'}),
     ('G22 target only in a comment', '-- ' + TARGET.replace('\n', '\n-- ') + '\n' + IMPORT + HEAD + page() + END, {'G22'}),
     ('G22 not: the full target', TARGET + IMPORT + HEAD + page() + END, set()),
+    # a plug-in to share: imported in App Builder, which replaces the placeholders and names the target
+    ('G22 not: a component export with placeholders', '--   Export Type:     Component Export\n'
+     + IMPORT.replace('workspace_id=>1', 'workspace_id=>1000000000000000') + HEAD + page() + END, set()),
+    ('G22 still: a component export of a real app', '--   Export Type:     Component Export\n' + IMPORT + HEAD + page() + END, {'G22'}),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]

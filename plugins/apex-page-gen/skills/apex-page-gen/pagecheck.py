@@ -79,7 +79,8 @@ Rules (each is a lesson in lessons.md):
   G22 an import file (import_begin) that does not name its own target first: before import_begin it must call
       apex_application_install.clear_all, set_workspace_id, set_application_id, set_schema and set_offset(0). An import's
       target stays for the whole session, so the next file in the same worksheet can act on the app before it (lessons
-      L12, L34, L58; 22 Dec 2026, caught in review: 23 sign-in pages of 17 workspaces to be run in one go).
+      L12, L34, L58; 22 Dec 2026, caught in review: 23 sign-in pages of 17 workspaces to be run in one go). A plug-in file
+      to share (Component Export with placeholder ids, for App Builder's Import) needs none.
 """
 import re
 import sys
@@ -199,8 +200,10 @@ def check_file(path, text):
     # the regions filtered by a faceted search or smart filter on this page (for G7)
     filtered = set(re.findall(r"p_filtered_region_id=>wwv_flow_imp\.id\((\d+)\)", text))
     # G22: the file names its own workspace, app, schema and offset 0 before import_begin
+    # (not a component to share, with placeholders: App Builder's Import replaces them and names the target)
     begin = text.find('wwv_flow_imp.import_begin')
-    if begin >= 0:
+    to_share = re.search(r'Export Type:\s+Component Export', text) and re.search(r'p_default_workspace_id=>1000000000000000\b', text)
+    if begin >= 0 and not to_share:
         before = re.sub(r'--[^\n]*', '', text[:begin])
         missing = [n for n, pat in (('clear_all', r'clear_all'), ('set_workspace_id', r'set_workspace_id\s*\('),
                                     ('set_application_id', r'set_application_id\s*\('), ('set_schema', r'set_schema\s*\('),

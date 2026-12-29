@@ -663,6 +663,22 @@ Newest lessons are added at the end of their section.
 ### L91 A check on the past mixes a value from the history with one of today's row
 - **Fix:** take every value of a past state from the history, or leave the other column out of the rule. Test with a save that changes both.
 
+### L90 A plug-in region on the Global Page
+- **Fix:** the plug-in's own PL/SQL draws that region without naming the package, with `when others` around it (`apex_debug.error`), and calls the package through `execute immediate` only.
+
+### L91 A form's list may be a register of people
+- **Fix:** anything that takes lists out of the database (offline, export, cache) needs a list of names that never go, refused on the server for every form, and shows the administrator which lists
+  go, with their number of rows, before it is switched on. A field that also takes typed values needs no list.
+
+### L92 A version number that comes from the browser
+- **Fix:** refuse a version that is not a whole number in a sensible range, in the code and with a check constraint.
+
+### L93 "In the same transaction as the page's save" and Session State Commits
+- **Fix:** look at `apex_applications.session_state_commits`; with Immediate, nothing that changes an item may run between that write and the form's own process.
+
+### L94 Putting things back after a test
+- **Fix:** keep the whole row (`%rowtype`) at the start, restore every column and commit that first, then clean up the rest; a row with an append-only log is closed, not deleted.
+
 ## Template for a new lesson
 
 ```
