@@ -96,6 +96,8 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W34 EXECUTE IMMEDIATE 'alter ... compile' without a handler for ORA-24344: a unit with errors stops the script before it
       lists them
   W35 a guard "if instr(f(x), ...) = 0 then" without NVL: when the list is NULL the test is never true and nothing is refused
+  W36 ATTRIBUTE_nn read from an APEX view that no longer fills it (from APEX 26.1): nothing is found, no error
+  W37 an APEX release written into stored code that imports a component: refused after the next upgrade
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1384,6 +1386,34 @@ def lint_object_file(path, text):
                          "ALTER ... COMPILE of a unit with errors raises ORA-24344 and stops here: handle -24344, then list "
                          "USER_ERRORS"))
         break
+    # W36 (29 Dec 2026, the upgrade from APEX 24.2 to 26.1): the ATTRIBUTE_nn columns of these APEX views are NULL in every row
+    #     from 26.1; the values are in the JSON column ATTRIBUTES under names. Code that reads them stays valid and finds
+    #     nothing. Read: one statement (between two ';') that names such a view and a bare or aliased ATTRIBUTE_nn, and not
+    #     the column ATTRIBUTES. One finding per file: the first one.
+    for m in re.finditer(r'(?i)\bapex_(?:application_auth(?:orization)?|appl_plugin_settings|application_page_(?:proc|da_acts))\b', no_comments):
+        a, b = no_comments.rfind(';', 0, m.start()) + 1, no_comments.find(';', m.end())
+        stmt = no_comments[a:b if b > 0 else len(no_comments)]
+        line = no_comments.count('\n', 0, m.start()) + 1
+        if (not re.search(r'(?i)(?<![\w.:$])(?:[a-z]\w*\.)?attribute_\d\d\b(?!\s*=>)', stmt) or re.search(r'(?i)\battributes\b', stmt)
+                or re.search(r'(?i)lint-ok\s+W36\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1]))):
+            continue
+        findings.append((str(path), line, 'W36',
+                         f'{m.group(0).upper()}: its ATTRIBUTE_nn columns are empty from APEX 26.1 on, without an error. Read '
+                         f"json_value(attributes, '$.name'), in one view of your own that the rest of the code uses"))
+        break
+    # W37 (29 Dec 2026, the same upgrade): a stored unit that adds an APEX component as a small import, with the release
+    #     written in it. APEX takes only components of its own release, so after an upgrade the call is refused. Install
+    #     scripts and page files are made for one release and are not flagged: only code inside CREATE PACKAGE BODY /
+    #     PROCEDURE / FUNCTION, up to its '/'.
+    for m in re.finditer(r'(?is)\bcreate\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?(?:package\s+body|procedure|function)\b.*?(?=\n/[ \t]*(?:\n|$)|\Z)', no_comments):
+        x = re.search(r"(?is)\bwwv_flow_imp\s*\.\s*(?:import|component)_begin\s*\([^;]*?'20\d\d\.\d\d\.\d\d'", m.group(0))
+        if x:
+            line = no_comments.count('\n', 0, m.start() + x.start()) + 1
+            if not re.search(r'(?i)lint-ok\s+W37\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+                findings.append((str(path), line, 'W37',
+                                 'an APEX release written into stored code: after the next upgrade APEX refuses this import. Take '
+                                 'API_COMPATIBILITY and VERSION_NO from APEX_RELEASE'))
+                break
     # W32 (28 Dec 2026, a trigger's install script, found in review): USER_ERRORS also lists compiler warnings (PLW-...)
     #     when the session has PLSQL_WARNINGS on. A script that counts its rows and raises then stops on valid code, and a
     #     trigger made DISABLED stays off. Read: SELECT COUNT(...) ... FROM USER_ERRORS up to its ';' without ATTRIBUTE,
@@ -1519,8 +1549,14 @@ def lint_apex_file(path, text):
 
 def lint(path):
     text = path.read_text(encoding='utf-8', errors='replace')
-    if 'wwv_flow_imp' in text:
+    # an APEX export (page, component, app) has its import calls at the start of a line. A package or script of ours that only
+    # calls or names them is ordinary code and gets every check for ordinary code too (29 Dec 2026: until then such files were
+    # read as exports only, so a sign-in package that calls the import was never really checked)
+    if re.search(r'(?m)^wwv_flow_imp\w*\.\w+\s*\(', text):
         lint_apex_file(path, text)
+    elif 'wwv_flow_imp' in text:
+        lint_apex_file(path, text)
+        lint_object_file(path, text)
     else:
         lint_object_file(path, text)
 

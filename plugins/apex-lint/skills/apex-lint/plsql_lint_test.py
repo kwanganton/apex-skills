@@ -809,6 +809,17 @@ NEW_CASES = [
     ('W34', "begin\n  execute immediate 'alter package p compile body';\nexception when others then dbms_output.put_line(sqlerrm);\nend;\n/\n", False),
     ('W34', "declare\n  e exception;\n  pragma exception_init(e, -24344);\nbegin\n  execute immediate 'alter view v compile';\nend;\n/\n", False),
     ('W34', "begin\n  execute immediate 'alter table t add (c number)';\nend;\n/\n", False),
+    # W36 / W37 code that depends on one APEX release (29 Dec 2026, the upgrade from 24.2 to 26.1)
+    ('W36', "create or replace function f return varchar2 is\n  l varchar2(99);\nbegin\n  select max(attribute_04) into l from apex_appl_plugin_settings where application_id = 1;\n  return l;\nend;\n/\n", True),
+    ('W36', "create or replace view v as\nselect a.attribute_01 x from apex_application_authorization a;\n", True),
+    ('W36', "create or replace view v as\nselect coalesce(attribute_01, json_value(attributes, '$.plsql_function_body')) x from apex_application_authorization;\n", False),
+    ('W36', "create or replace view v as\nselect authorization_scheme_name x from apex_application_authorization;\n", False),
+    ('W36', "create or replace function f(p_item in apex_plugin.t_item) return varchar2 is\nbegin\n  return p_item.attribute_01;\nend;\n/\n", False),
+    ('W36', "begin\n  select count(*) into l_n from apex_application_authorization;\n  l_x := p_plugin.attribute_01;\nend;\n/\n", False),
+    ('W37', "create or replace package body p as\n  procedure x is\n  begin\n    wwv_flow_imp.import_begin(p_version_yyyy_mm_dd => '2024.11.30', p_release => '24.2.4');\n  end;\nend p;\n/\n", True),
+    ('W37', "create or replace package body p as\n  procedure x is\n  begin\n    wwv_flow_imp.component_begin(p_version_yyyy_mm_dd => apex_in_use('API'));\n  end;\nend p;\n/\n", False),
+    ('W37', "begin\nwwv_flow_imp.component_begin (\n p_version_yyyy_mm_dd=>'2024.11.30'\n,p_release=>'24.2.4'\n);\nend;\n/\n", False),
+    ('W37', "create or replace procedure q is\nbegin\n  null;\nend;\n/\nbegin\nwwv_flow_imp.component_begin(p_version_yyyy_mm_dd=>'2024.11.30');\nend;\n/\n", False),
     # W35 INSTR of a possible NULL = 0 as a guard (29 Dec 2026)
     ('W35', "begin\n  if instr(actions(1, 2), ':' || 'X' || ':') = 0 then\n    raise_application_error(-20001, 'no');\n  end if;\nend;\n/\n", True),
     ('W35', "begin\n  if 1 = 1 and instr(pkg.actions(1), ':X:') = 0 then\n    raise_application_error(-20001, 'no');\n  end if;\nend;\n/\n", True),
@@ -826,5 +837,25 @@ for rule, text_, want in NEW_CASES:
         failed += 1
         print('FAIL', rule, want, text_[:240], [f[2] for f in findings])
 CASES += NEW_CASES
+# which checks a file gets (29 Dec 2026): a package that calls APEX's import, or a script that only names it, is ordinary code; an
+# export, with its import calls at the start of a line, is not
+import tempfile  # noqa: E402
+BAD = "create or replace function f return number is\nbegin\n  return nvl2(1, 2, 3);\nend;\n/\n"
+ROUTE_CASES = [
+    ('E1', BAD + "begin\n  wwv_flow_imp.component_end;\nend;\n/\n", True),
+    ('E1', "-- names wwv_flow_imp.import_begin only\n" + BAD, True),
+    ('W37', "create or replace package body p as\n  procedure x is\n  begin\n    wwv_flow_imp.import_begin(p_version_yyyy_mm_dd => '2024.11.30');\n  end;\nend p;\n/\n", True),
+    ('W37', "begin\nwwv_flow_imp.component_begin (\n p_version_yyyy_mm_dd=>'2024.11.30'\n);\nend;\n/\n", False),
+]
+with tempfile.TemporaryDirectory() as folder:
+    for i, (rule, text_, want) in enumerate(ROUTE_CASES):
+        findings.clear()
+        file = pathlib.Path(folder) / f'route_{i}.sql'
+        file.write_text(text_, encoding='utf-8')
+        lint(file)
+        if any(f[2] == rule for f in findings) != want:
+            failed += 1
+            print('FAIL route', rule, want, text_[:120], [f[2] for f in findings])
+CASES += ROUTE_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)

@@ -886,6 +886,33 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   with somebody who has no right at all.
 - **Not flagged:** `> 0`, NVL / COALESCE around or inside, a first argument joined to a text with `||`, a plain variable, SQL statements.
 
+## W36: ATTRIBUTE_nn from an APEX view
+
+- **Why nobody notices:** the columns are still there, so the code stays VALID and the upgrade reports nothing.
+- **Fix:** the values are in the CLOB column `ATTRIBUTES`: `json_value(attributes, '$.plsql_function_body')`. Read it in **one** view of your own;
+  everything else reads that view, so the next change of APEX is repaired in one place.
+- **Not flagged:** a statement that also reads `ATTRIBUTES`; `p_item.attribute_01` and the like in plug-in code, which still works.
+- **Refuse when unsure:** code that decides who may do something must refuse when the rule comes back empty or the query fails, not fall back on a
+  usual role name.
+
+## W37: an APEX release written into stored code
+
+- **Fix:** `select api_compatibility, version_no from apex_release`. The form of the component can change too (26.1: `p_attributes` with JSON in
+  place of `p_attribute_01`), so test it once after every upgrade.
+- **Not flagged:** page files and install scripts, which are made for one release.
+
+## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
+
+- **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a
+  second run then calls it done.
+- **A test of a repair looks at the unit, not only at its helper:** a new view was right even in schemas where the package had got its old code back.
+  Name the expected things as fixed values: a loop over what a query finds passes when it finds nothing.
+- **`dbms_scheduler.run_job(..., use_current_session => true)`** can run as the caller: name the package with its schema in the job's action.
+- **A key or password in a WHERE bind** stays readable in `V$SQL_BIND_CAPTURE` for a while: copy it with one `MERGE ... USING (SELECT ...)`.
+- **A comment line that ends in `;`** inside CREATE VIEW ends the statement in SQL*Plus.
+- **The lint itself had a hole until this day:** a file that named `wwv_flow_imp` anywhere was read as an APEX export only, so packages that call the
+  import never got the ordinary checks. "Clean" says only what was looked at: when a new kind of file turns up, plant a mistake in it first.
+
 ## W33: a short text variable that grows in a loop
 
 - **Why:** `l_list := l_list || ...` in a loop over rows has no limit; the variable has one. `ORA-06502: character string buffer too small`.
