@@ -589,6 +589,28 @@ Newest lessons are added at the end of their section.
 - **Check:** run old and new rules side by side for every single role (nothing may change) and every pair and triple (an answer "yes" must come from rights
   that each reach the record). The packages' own functions run as local functions of a read-only block, on simulated links to a record.
 
+### L74 Editable grids are not in the regions view
+- **Fix:** `APEX_APPL_PAGE_IGS` where `is_editable = 'Yes'`.
+
+### L75 "May the user add here?" read from authorization schemes only
+- **Fix:** let APEX judge the component: `apex_plugin_util.is_component_used` with its scheme id, condition type and expressions (build option too), for the
+  button, the region and every region around it. When it cannot be told, the answer is no.
+
+### L76 A service worker hook that "returns" to skip APEX's caching does nothing
+- **Fix:** in *Function and Global Variable Declaration* (it runs before APEX adds its listeners) add a `fetch` listener of your own that calls
+  `event.stopImmediatePropagation()`; then answer with `respondWith`, or leave the request to the browser. Model: `offline_kit/files/offline-kit-sw.js`.
+
+### L77 A script's global with the same name as an element's id
+- **Fix:** test for something only the script has (`window.offlineKit && window.offlineKit.send`), or name the two differently.
+
+### L78 What a page keeps in the browser is shown to the next user
+- **Fix:** print the signed-in user (and company) into the page and compare before anything is drawn; wipe on the sign-in page (`apex.env.APP_USER` is
+  `nobody`), not only on a click on Sign Out (the menu may not be a link, and sessions also end by themselves); give what is kept an age limit.
+
+### L79 One submit tied to one record: a hidden f50, not a cookie
+- **Fix:** put `<input type="hidden" name="f50">` in that page view's `wwvFlowForm`; the process reads `apex_application.g_f50(1)`. Check user, app, page, company,
+  status and `:REQUEST`, and raise when the mark does not fit. Not yet proven on a live app: confirm on the first install.
+
 ## Template for a new lesson
 
 ```

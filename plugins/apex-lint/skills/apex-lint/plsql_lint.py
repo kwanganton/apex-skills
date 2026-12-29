@@ -68,6 +68,10 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
       T: ORA-04091 table is mutating at run time (APP LICENCE_API.SET_TEMPLATE, 17 Dec 2026). Work it out first
   E30 DBMS_LOB.SUBSTR asked for a whole LOB (amount GETLENGTH / LENGTH) or over 32,767: ORA-06502 once longer
   E31 a line of prose between two -- comment lines that lost its own --: PLS-00103, the unit does not compile
+  E32 a JSON_OBJECT_T / JSON_ARRAY_T method called inside a SQL statement (insert ... values (l_obj.to_clob)): compiles,
+      then ORA-40573 every time it runs; put the result in a variable first
+  E33 a method straight on a package function without its brackets (app.definition.has('x')): PLS-00225; write
+      app.definition().has('x'), or keep the object in a variable
   W31 DBMS_LOB.WRITEAPPEND(lob, LENGTH(x), x): an emoji counts double in a CLOB, so the end of x is cut off
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
@@ -89,6 +93,8 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W30 a request header (HTTP_USER_AGENT ...) cut with SUBSTR: characters, while the variable / column counts bytes
   W32 USER_ERRORS counted without ATTRIBUTE = 'ERROR': a compiler warning stops the install of code that is fine
   W33 a VARCHAR2 of at most 4000 that grows by || in a loop over rows: ORA-06502 once there are enough rows
+  W34 EXECUTE IMMEDIATE 'alter ... compile' without a handler for ORA-24344: a unit with errors stops the script before it
+      lists them
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -232,10 +238,35 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
                 in_values = bool(vals) and seg[vals[-1].end():].count('(') >= seg[vals[-1].end():].count(')')
                 set_rhs = (re.match(r'\s*update\b', seg, re.I) and re.search(r'\bset\b', seg, re.I)
                            and re.search(r'=\s*$', seg) and not as_column)
-                if in_values or set_rhs:
+                # (28 Dec 2026: "and created_by = me" in a WHERE, the same mistake: right of a comparison, not a column)
+                compared = not as_column and re.search(r'(?:=|<>|!=|<|>)\s*$', seg)
+                if in_values or set_rhs or compared:
                     findings.append((where, line_of(m.start()), 'E3',
                                      f'private function {name.upper()} used inside SQL (PLS-00231): '
                                      'put its value in a variable first, or declare it in the spec'))
+    # E32 (28 Dec 2026, an entry store, found in review: every insert would have failed at run time): a method of a JSON
+    #     object type called inside SQL. Read: variables and parameters of the types JSON_OBJECT_T / JSON_ARRAY_T /
+    #     JSON_ELEMENT_T in this unit, then "name.method" inside a SQL statement (an alias.column of the same name is not
+    #     followed by one of the type's methods).
+    json_vars = {n.lower() for n in re.findall(r'\b(\w+)\s+(?:in\s+|out\s+|nocopy\s+)*json_(?:object|array|element|scalar)_t\b',
+                                               clean, re.I)}
+    methods = r'(?:to_clob|to_string|to_blob|get_\w+|has|put|append|get|is_\w+|stringify|parse)'
+    for name in json_vars:
+        for m in re.finditer(r'(?<![\w.$#])' + re.escape(name) + r'\s*\.\s*' + methods + r'\b', clean, re.I):
+            if in_sql_statement(clean, m.start()):
+                findings.append((where, line_of(m.start()), 'E32',
+                                 f'{m.group(0)} inside SQL fails at run time (ORA-40573): put it in a variable first'))
+    # E33 (28 Dec 2026, a page region, found in review): package.function.method( without brackets after the function.
+    #     Only the JSON types' own method names, and only when the first name is no record, cursor row or object of this unit.
+    local_names = json_vars | {n.lower() for n in re.findall(r'\bfor\s+(\w+)\s+in\b', clean, re.I)}
+    local_names |= {n.lower() for n in re.findall(r'\b(\w+)\s+(?:in\s+|out\s+|nocopy\s+)*[\w$#."]+%rowtype', clean, re.I)}
+    local_names |= {n.lower() for n in re.findall(r'(?m)^\s*(\w+)\s+t_\w+\b', clean, re.I)}
+    for m in re.finditer(r'(?<![\w.$#:"])([a-z]\w*)\.([a-z]\w*)\.(to_clob|to_string|get_(?:string|number|object|array|clob|size|keys|'
+                         r'boolean|date)|has)\b(?!\s*=)', clean, re.I):
+        if m.group(1).lower() not in local_names and not in_sql_statement(clean, m.start()):
+            findings.append((where, line_of(m.start()), 'E33',
+                             f'{m.group(1)}.{m.group(2)}.{m.group(3)}: a function needs its brackets before a method '
+                             f'(PLS-00225): {m.group(1)}.{m.group(2)}().{m.group(3)}, or keep the object in a variable'))
     # E13: SQLERRM / SQLCODE inside a SQL statement (ORA-00904: only PL/SQL knows them), e.g. in an UPDATE of an
     #      error log in an exception handler (added 7 Dec 2026, APP COURSERA_CFG_API)
     for m in re.finditer(r'\b(sqlerrm|sqlcode)\b', clean, re.I):
@@ -1220,6 +1251,21 @@ def lint_object_file(path, text):
     for m in re.finditer(r'(?is)^[ \t]*create\s+or\s+replace\s+(?:editionable\s+)?package\s+(?!body\b)(?:"?\w+"?\.)?"?(\w+)"?'
                          r'(.*?)^\s*/\s*$', text, re.M):
         public[m.group(1).lower()] = {n.lower() for n in re.findall(r'\bfunction\s+(\w+)', m.group(2), re.I)}
+    # (28 Dec 2026: a kit with its specs in one file and each body in its own had a private function in SQL, not seen) the
+    # spec in another .sql file of the same folder, when exactly one file there has it
+    for body in {b.lower() for b in re.findall(r'(?im)^[ \t]*create\s+or\s+replace\s+(?:editionable\s+)?package\s+body\s+'
+                                               r'(?:"?\w+"?\.)?"?(\w+)', text)} - set(public):
+        specs = []
+        for other in (path.parent.glob('*.sql') if path.parent.is_dir() else ()):
+            if other.name == path.name or other.stat().st_size > 2_000_000:
+                continue
+            other_text = other.read_text(encoding='utf-8', errors='replace')
+            m = re.search(r'(?is)^[ \t]*create\s+or\s+replace\s+(?:editionable\s+)?package\s+(?:"?\w+"?\.)?"?' + body
+                          + r'"?\s(.*?)^\s*/\s*$', other_text, re.M)
+            if m:
+                specs.append({n.lower() for n in re.findall(r'\bfunction\s+(\w+)', m.group(1), re.I)})
+        if len(specs) == 1:
+            public[body] = specs[0]
     # top-level units only: CREATE ... or an anonymous block starting in column 1 (inner BEGINs are indented).
     # CREATE may be indented: DBMS_METADATA.GET_DDL writes "  CREATE OR REPLACE EDITIONABLE ...", which was read from
     # the unit's column-1 BEGIN instead, so "END P_NOTIFY;" was a false E2 (4 Dec 2026)
@@ -1307,6 +1353,19 @@ def lint_object_file(path, text):
                                  f'trigger {made[0].group(1).upper()} is made DISABLED and the script can stop with an '
                                  f'error before it is enabled: run again on a working schema, that leaves it off. Enable '
                                  f'the triggers that are VALID first, then check USER_ERRORS and raise'))
+    # W34 (28 Dec 2026, an install check, found in review): "alter package x compile" run with EXECUTE IMMEDIATE raises
+    #     ORA-24344 when the unit has errors, so the script stops before it lists them. Fine when the file handles -24344 or
+    #     has a WHEN OTHERS after the statement in the same block.
+    for m in re.finditer(r"(?is)\bexecute\s+immediate\s+'\s*alter\s+(?:package|procedure|function|trigger|view|type)\b[^;]*?"
+                         r"\bcompile\b[^;]*;(.{0,400})", no_comments):
+        line = no_comments.count('\n', 0, m.start()) + 1
+        if (re.search(r'-\s*24344', no_comments) or re.search(r'(?i)\bwhen\s+others\b', m.group(1))
+                or re.search(r'(?i)lint-ok\s+W34\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1]))):
+            continue
+        findings.append((str(path), line, 'W34',
+                         "ALTER ... COMPILE of a unit with errors raises ORA-24344 and stops here: handle -24344, then list "
+                         "USER_ERRORS"))
+        break
     # W32 (28 Dec 2026, a trigger's install script, found in review): USER_ERRORS also lists compiler warnings (PLW-...)
     #     when the session has PLSQL_WARNINGS on. A script that counts its rows and raises then stops on valid code, and a
     #     trigger made DISABLED stays off. Read: SELECT COUNT(...) ... FROM USER_ERRORS up to its ';' without ATTRIBUTE,

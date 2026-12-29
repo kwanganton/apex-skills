@@ -860,6 +860,24 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 - **Fix:** `select count(*) into l_n from user_errors where name = '...' and attribute = 'ERROR'`, the same in the loop that prints them.
 - **Not flagged:** a script that only shows the rows. Silence a meant one with `-- lint-ok W32: why`.
 
+## E32: a JSON object's method inside SQL
+
+- **Fix:** `l_clob := l_values.to_clob;` first, then use `l_clob` in the SQL. The same for `get_string` in a WHERE.
+- **Lesson for tests:** a test of a "receive" unit needs at least one entry that is accepted, not only the refusals.
+
+## E33: a method on a function without brackets
+
+- **Fix:** `my_app.definition().has('forms')`; when it is used more than once, keep the object in a variable.
+
+## E3, wider since 28 Dec 2026
+
+- The specification may be in another file of the same folder (one file with all specs, a file per body), and a private function without
+  parameters is also seen right of a comparison (`and created_by = me`), not only in VALUES and SET.
+
+## W34: ALTER ... COMPILE that stops the script
+
+- **Fix:** run it in a small procedure that handles -24344, then read USER_ERRORS.
+
 ## W33: a short text variable that grows in a loop
 
 - **Why:** `l_list := l_list || ...` in a loop over rows has no limit; the variable has one. `ORA-06502: character string buffer too small`.

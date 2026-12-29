@@ -785,5 +785,37 @@ for text_, want in W32_CASES:
         failed += 1
         print('FAIL W32', want, text_[:120], [f[2] for f in findings])
 CASES += W32_CASES
+# E32 / E33 / E3 wider / W34 (28 Dec 2026, the offline kit, all found in review)
+J = ("create or replace package body p as\n    procedure x(p_in in json_object_t) is\n        l_o json_object_t := json_object_t();\n"
+     "        l_c clob;\n        l_n number;\n    begin\n        %s\n    end x;\nend p;\n/\n")
+NEW_CASES = [
+    ('E32', J % "insert into t (a) values (l_o.to_clob);", True),
+    ('E32', J % "update t set a = p_in.get_string('x') where id = 1;", True),
+    ('E32', J % "select count(*) into l_n from t where a = l_o.get_string('x');", True),
+    ('E32', J % "l_c := l_o.to_clob; insert into t (a) values (l_c);", False),
+    ('E32', J % "for r in (select a from t) loop l_o.put('a', r.a); end loop;", False),
+    ('E32', J % "if l_n = 1 then l_c := l_o.to_clob; end if;", False),
+    ('E33', J % "if app.definition.has('x') then l_n := 1; end if;", True),
+    ('E33', J % "l_n := app.definition.get_array('x').get_size;", True),
+    ('E33', J % "if app.definition().has('x') then l_n := 1; end if;", False),
+    ('E33', J % "for r in (select o from t) loop l_n := r.o.get_number('x'); end loop;", False),
+    ('E3', "create or replace package p as\n    procedure x;\nend p;\n/\ncreate or replace package body p as\n    function me return varchar2 is\n"
+           "    begin\n        return user;\n    end me;\n    procedure x is\n        l_n number;\n    begin\n        select count(*) into l_n "
+           "from t where created_by = me;\n    end x;\nend p;\n/\n", True),
+    ('E3', "create or replace package p as\n    procedure x;\n    function me return varchar2;\nend p;\n/\ncreate or replace package body p as\n"
+           "    function me return varchar2 is\n    begin\n        return user;\n    end me;\n    procedure x is\n        l_n number;\n    begin\n"
+           "        select count(*) into l_n from t where created_by = me;\n    end x;\nend p;\n/\n", False),
+    ('W34', "begin\n  execute immediate 'alter package p compile body';\nend;\n/\n", True),
+    ('W34', "begin\n  execute immediate 'alter package p compile body';\nexception when others then dbms_output.put_line(sqlerrm);\nend;\n/\n", False),
+    ('W34', "declare\n  e exception;\n  pragma exception_init(e, -24344);\nbegin\n  execute immediate 'alter view v compile';\nend;\n/\n", False),
+    ('W34', "begin\n  execute immediate 'alter table t add (c number)';\nend;\n/\n", False),
+]
+for rule, text_, want in NEW_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == rule for f in findings) != want:
+        failed += 1
+        print('FAIL', rule, want, text_[:240], [f[2] for f in findings])
+CASES += NEW_CASES
 print(f'{len(CASES) - failed} of {len(CASES)} cases right')
 sys.exit(1 if failed else 0)
