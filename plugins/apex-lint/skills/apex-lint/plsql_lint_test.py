@@ -837,6 +837,24 @@ for rule, text_, want in NEW_CASES:
         failed += 1
         print('FAIL', rule, want, text_[:240], [f[2] for f in findings])
 CASES += NEW_CASES
+# E34 (29 Dec 2026, a package that copies records to another year, found in review)
+B = ("create or replace package body p as\n    procedure x(p_all in boolean default false) is\n        l_later boolean := true;\n        l_n number;\n"
+     "    begin\n        %s\n    end x;\nend p;\n/\n")
+E34_CASES = [
+    ('E34', B % "insert into t (a, b) values (1, case when l_later then 2 end);", True),
+    ('E34', B % "select count(*) into l_n from t where a = 1 and p_all;", True),
+    ('E34', B % "update t set a = case when not l_later then 1 else 2 end where id = 5;", True),
+    ('E34', B % "l_n := case when l_later then 2 end; insert into t (a) values (l_n);", False),
+    ('E34', B % "for r in (select a from t) loop if l_later and r.a = 1 then l_n := 1; end if; end loop;", False),
+    ('E34', B % "select count(*) into l_n from t where l_later = 'Y' and t.l_later is not null;", False),
+]
+for rule, text_, want in E34_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == rule for f in findings) != want:
+        failed += 1
+        print('FAIL', rule, want, text_[:300], [f[2] for f in findings])
+CASES += E34_CASES
 # which checks a file gets (29 Dec 2026): a package that calls APEX's import, or a script that only names it, is ordinary code; an
 # export, with its import calls at the start of a line, is not
 import tempfile  # noqa: E402

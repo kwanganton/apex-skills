@@ -869,6 +869,13 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 
 - **Fix:** `my_app.definition().has('forms')`; when it is used more than once, keep the object in a variable.
 
+## E34: a PL/SQL BOOLEAN inside SQL
+
+- **Fix:** work it out in PL/SQL first (`l_hours := case when l_later then e.budget_hours end;`) and use the variable in the SQL.
+- **Lesson for tests:** the read-only test run had replaced every INSERT with a printout, so exactly this statement was never looked at. Have every
+  statement that writes at least PARSED (`dbms_sql.parse` of an INSERT / UPDATE / DELETE / MERGE runs nothing; never do it with DDL, which it does run).
+- **Not flagged:** the variable in PL/SQL itself, and a column with the same name.
+
 ## E3, wider since 28 Dec 2026
 
 - The specification may be in another file of the same folder (one file with all specs, a file per body), and a private function without

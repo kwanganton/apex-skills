@@ -679,6 +679,15 @@ Newest lessons are added at the end of their section.
 ### L94 Putting things back after a test
 - **Fix:** keep the whole row (`%rowtype`) at the start, restore every column and commit that first, then clean up the rest; a row with an append-only log is closed, not deleted.
 
+### L95 A download link on a report, in an app with its own right to export
+- **Fix:** before a report gets `csv_output` or `show_download`, look for an authorization scheme about exporting in the app; put the downloads on one page behind it, or two copies of the region.
+
+### L96 `{if AMOUNT/}` hides a zero
+- **Fix:** for a number, or a text that can be N or F, ask whether it is there: `{if ?AMOUNT/}#AMOUNT#%{endif/}`.
+
+### L97 A step named after its result
+- **Fix:** name a step after the thing ("Client data request"), and let the column or the status say whether it is done.
+
 ## Template for a new lesson
 
 ```

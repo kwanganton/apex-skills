@@ -72,6 +72,8 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
       then ORA-40573 every time it runs; put the result in a variable first
   E33 a method straight on a package function without its brackets (app.definition.has('x')): PLS-00225; write
       app.definition().has('x'), or keep the object in a variable
+  E34 a PL/SQL BOOLEAN used as a condition inside a SQL statement (case when l_later then ...): ORA-00920, before Oracle 23
+      the unit does not compile
   W31 DBMS_LOB.WRITEAPPEND(lob, LENGTH(x), x): an emoji counts double in a CLOB, so the end of x is cut off
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
@@ -270,6 +272,18 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
             findings.append((where, line_of(m.start()), 'E33',
                              f'{m.group(1)}.{m.group(2)}.{m.group(3)}: a function needs its brackets before a method '
                              f'(PLS-00225): {m.group(1)}.{m.group(2)}().{m.group(3)}, or keep the object in a variable'))
+    # E34 (29 Dec 2026, a package that copies records to another year, found in review): "case when l_later then ... end" inside
+    #     INSERT ... VALUES, where L_LATER is a BOOLEAN: SQL has no booleans before Oracle 23, so the unit does not compile
+    #     (ORA-00920). Read: names declared BOOLEAN in this unit (variables, constants, parameters), standing alone after WHEN / AND /
+    #     OR / NOT / WHERE / ON in a SQL statement. Not flagged: a column of the same name (compared, or alias.name).
+    bools = {n.lower() for n in re.findall(r'(?<![\w$#.])([a-z]\w*)\s+(?:constant\s+|in\s+|out\s+)*boolean\b', clean, re.I)}
+    for name in bools - {'return', 'returning', 'as', 'is'}:
+        for m in re.finditer(r'\b(?:when|and|or|not|where|on)\s+\(?\s*(' + re.escape(name) + r')(?![\w$#]|\s*(?:=|<|>|!=|\.|\(|\bis\b|\bin\b|\blike\b|\bbetween\b))',
+                             clean, re.I):
+            if in_sql_statement(clean, m.start(1)):
+                findings.append((where, line_of(m.start(1)), 'E34',
+                                 f'{m.group(1).upper()} is a PL/SQL BOOLEAN used inside SQL (ORA-00920): work the value out in a variable first, '
+                                 "or compare a 'Y' / 'N' text"))
     # E13: SQLERRM / SQLCODE inside a SQL statement (ORA-00904: only PL/SQL knows them), e.g. in an UPDATE of an
     #      error log in an exception handler (added 7 Dec 2026, APP COURSERA_CFG_API)
     for m in re.finditer(r'\b(sqlerrm|sqlcode)\b', clean, re.I):
