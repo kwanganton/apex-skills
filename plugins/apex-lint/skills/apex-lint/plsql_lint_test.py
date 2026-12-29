@@ -766,6 +766,23 @@ for text_, want in W33_CASES:
         failed += 1
         print('FAIL W33', want, text_[:200], [f[2] for f in findings])
 CASES += W33_CASES
+# W38 LOCK TABLE ... WAIT handled for ORA-30006 only (29 Dec 2026)
+W38_S = ("create or replace procedure p is\n  e_busy exception;\n  pragma exception_init(e_busy, %s);\n%sbegin\n  %s\n"
+         "exception\n  when e_busy then raise_application_error(-20001, 'busy');\nend p;\n/\n")
+W38_CASES = [
+    (W38_S % ('-30006', '', 'lock table t in share row exclusive mode wait 10;'), True),
+    (W38_S % ('-54', '', 'lock table t in share row exclusive mode wait 10;'), False),
+    (W38_S % ('-30006', '  e2 exception;\n  pragma exception_init(e2, -54);\n', 'lock table t in exclusive mode wait 5;'), False),
+    (W38_S % ('-30006', '', 'for r in (select id from t for update wait 10) loop null; end loop;'), False),
+    (W38_S % ('-30006', '', 'lock table t in exclusive mode nowait;'), False),
+]
+for text_, want in W38_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W38' for f in findings) != want:
+        failed += 1
+        print('FAIL W38', want, text_[:200], [f[2] for f in findings])
+CASES += W38_CASES
 # W32 USER_ERRORS counted without ATTRIBUTE = 'ERROR' (28 Dec 2026)
 W32_S = ("declare\n  l_n number;\nbegin\n  select count(*) into l_n from user_errors where name = 'P'%s;\n"
          "  if l_n > 0 then\n    %s;\n  end if;\nend;\n/\n")

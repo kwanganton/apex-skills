@@ -346,7 +346,8 @@ Newest lessons are added at the end of their section.
 ### L38 A public form's validation message that gives away what is stored
 - **Cause:** a message that depends on a table lookup, taken to be protected by the validations before it.
 - **Fix:** the validation first returns null when `apex_error.have_errors_occurred`, then takes its own limit of
-  lookups per address (`public_guard.lookup_ok('<FORM>')`), and only then reads the table.
+  lookups per address (`public_guard.lookup_ok('<FORM>')`), and only then reads the table. A lookup inside a package
+  function counts too, and an older check on the page without the guard gets it in the same change.
 
 ### L39 A column that starts being filled, used elsewhere as a record-type test
 - **Cause:** only the page being changed was searched for the column.

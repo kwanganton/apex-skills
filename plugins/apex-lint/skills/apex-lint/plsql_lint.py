@@ -100,6 +100,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W35 a guard "if instr(f(x), ...) = 0 then" without NVL: when the list is NULL the test is never true and nothing is refused
   W36 ATTRIBUTE_nn read from an APEX view that no longer fills it (from APEX 26.1): nothing is found, no error
   W37 an APEX release written into stored code that imports a component: refused after the next upgrade
+  W38 LOCK TABLE ... WAIT n with a handler for ORA-30006 only: a table lock that times out raises ORA-00054
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -672,6 +673,14 @@ def check_loop_and_dynamic_sql(clean, where, line_of, raw=None):
             continue
         add(m.start(), 'W33', f'{m.group(1)} is VARCHAR2({d.group(1)}) and grows with every row of the loop: ORA-06502 once there '
             'are enough rows. Name the first few and count the rest, or use a CLOB')
+    # W38 (29 Dec 2026, an approval that hands out the next number, found in review): LOCK TABLE ... WAIT n that times out
+    #     raises ORA-00054; ORA-30006 is what SELECT ... FOR UPDATE WAIT n raises. With a handler for -30006 only, the
+    #     friendly message never shows. Read: LOCK TABLE ... WAIT and -30006 in the unit, and no -54 in it.
+    for m in re.finditer(r'\block\s+table\b[^;]*?\bwait\s+\d+', clean, re.I):
+        if re.search(r'-\s*30006\b', clean) and not re.search(r'-\s*0*54\b', clean):
+            add(m.start(), 'W38', 'LOCK TABLE ... WAIT raises ORA-00054 when the wait runs out, not ORA-30006 (that is SELECT ... '
+                'FOR UPDATE WAIT): handle -54 too')
+            break
     # W35 (29 Dec 2026, a "may this person do it" check, found in review): "if instr(allowed_actions(...), ':APPROVE:') = 0 then
     #     raise ..." lets everybody through whose list is NULL (nothing allowed): INSTR(NULL, ...) is NULL, and NULL = 0 is not
     #     true. Read: IF / ELSIF ... INSTR whose first argument is a function call or a bind variable, compared with = 0. Not

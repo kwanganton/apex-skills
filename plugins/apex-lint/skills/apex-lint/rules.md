@@ -908,6 +908,11 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   place of `p_attribute_01`), so test it once after every upgrade.
 - **Not flagged:** page files and install scripts, which are made for one release.
 
+## W38: a table lock that waits, handled for the wrong error
+
+- **Why:** ORA-30006 is raised by `select ... for update wait n`. `lock table ... wait n` raises ORA-00054 when the wait runs out.
+- **Fix:** `pragma exception_init(e_busy, -54)`, or handle both when the unit also locks rows.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a
