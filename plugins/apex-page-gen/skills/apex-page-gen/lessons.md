@@ -634,6 +634,21 @@ Newest lessons are added at the end of their section.
 ### L85 A second save process that checks rights after the form's own save
 - **Fix:** run the extra save before the form process (the record exists already), or raise a message instead of returning quietly.
 
+### L84 An approve dialog that sends back only the record's id
+- **Fix:** the version shown (a revision number or a hash of the values) in a value-protected hidden item, given to the approve call, compared with the locked row.
+
+### L85 What an approver reads must be made from what will be saved
+- **Fix:** labels from the page, list texts from the database, no silent cut (no Approve button when it does not fit), and after the approval only the approver can save it.
+
+### L86 A function with its own transaction does not see what its caller has changed
+- **Fix:** read in the caller's transaction; put only the question that may commit (an authorization scheme) in a small local autonomous function.
+
+### L87 A pattern with {4} in a Python f-string
+- **Fix:** double the braces (`{{4}}`) in an f-string, or build that part without one; after generating, look at one pattern in the file.
+
+### L88 Fields that are read only for the person who typed them
+- **Fix:** when a page is filled in for somebody, judge permission, display condition **and** read-only condition (item, else its region, else the page) as the person who typed it.
+
 ## Template for a new lesson
 
 ```
