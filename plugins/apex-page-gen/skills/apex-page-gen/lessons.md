@@ -688,6 +688,15 @@ Newest lessons are added at the end of their section.
 ### L97 A step named after its result
 - **Fix:** name a step after the thing ("Client data request"), and let the column or the status say whether it is done.
 
+### L98 Tick boxes saved as "everything not ticked is off"
+- **Fix:** send along which boxes the page showed and which were ticked when it opened, and write only those this person changed.
+
+### L99 A Before Header process that loads tick boxes runs again after a refused save
+- **Fix:** leave the process when the request is one of the page's own saves: `if :REQUEST in ('CREATE', 'SAVE') then return; end if;`.
+
+### L100 Going to the new record after Create
+- **Fix:** hand over the address only when the person may open the record; otherwise say that it is made.
+
 ## Template for a new lesson
 
 ```
