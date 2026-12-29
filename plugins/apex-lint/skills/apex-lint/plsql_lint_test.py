@@ -802,6 +802,25 @@ for text_, want in W32_CASES:
         failed += 1
         print('FAIL W32', want, text_[:120], [f[2] for f in findings])
 CASES += W32_CASES
+# W39 a greedy negated class before an optional group (29 Dec 2026)
+W39_S = "create or replace function f(p in varchar2) return varchar2 is\nbegin\n  return regexp_substr(p, %s, 1, 1, null, 2);\nend;\n/\n"
+W39_CASES = [
+    (W39_S % "'is ([0-9]+)[^0-9]*( and [0-9]+)?'", True),
+    (W39_S % "'is ' || c_n || '[^0-9]*( and ' || c_n || ')?'", True),
+    (W39_S % "'is ([0-9]+)[^0-9 ]*( and [0-9]+)?'", False),
+    (W39_S % "'is ([0-9]+)[^0-9]*?( and [0-9]+)?'", False),
+    (W39_S % "'is ([0-9]+)[^0-9]*( and [0-9]+)'", False),
+    (W39_S % "'<p[^>]*(>x)?'", False),
+    (W39_S % "'is ([0-9]+)[^0-9]*([0-9]+)?'", False),
+    (W39_S.replace('  return', '  -- lint-ok W39: the group is a comment here\n  return') % "'is ([0-9]+)[^0-9]*( and [0-9]+)?'", False),
+]
+for text_, want in W39_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W39' for f in findings) != want:
+        failed += 1
+        print('FAIL W39', want, text_[:200], [f[2] for f in findings])
+CASES += W39_CASES
 # E32 / E33 / E3 wider / W34 (28 Dec 2026, the offline kit, all found in review)
 J = ("create or replace package body p as\n    procedure x(p_in in json_object_t) is\n        l_o json_object_t := json_object_t();\n"
      "        l_c clob;\n        l_n number;\n    begin\n        %s\n    end x;\nend p;\n/\n")
@@ -872,6 +891,23 @@ for rule, text_, want in E34_CASES:
         failed += 1
         print('FAIL', rule, want, text_[:300], [f[2] for f in findings])
 CASES += E34_CASES
+# E35 (29 Dec 2026, a Save process that had never worked, found by APEX's own code checker)
+E35_CASES = [
+    ('E35', B % "insert into t (a) values (case when :P1_FREE = 'Y' then 0 else nvl(:P1_AMOUNT, 0) end);", True),
+    ('E35', B % "update t set a = case when :P1_FREE = 'Y' then :P1_AMOUNT else 0 end where id = :P1_ID;", True),
+    ('E35', B % "insert into t (a) values (case when :P1_FREE = 'Y' then 0 else to_number(:P1_AMOUNT) end);", False),
+    ('E35', B % "insert into t (a) values (case when :P1_FREE = 'Y' then 0 else nvl(to_number(:P1_AMOUNT), 0) end);", False),
+    ('E35', B % "l_n := case when :P1_FREE = 'Y' then 0 else nvl(:P1_AMOUNT, 0) end;", False),
+    ('E35', B % "insert into t (a) values (case when :P1_FREE = 'Y' then 'x' else :P1_NAME end);", False),
+    ('E35', B % "update t set a = case when b = 1 then 0 else c end where id = :P1_ID;", False),
+]
+for rule, text_, want in E35_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == rule for f in findings) != want:
+        failed += 1
+        print('FAIL', rule, want, text_[:300], [f[2] for f in findings])
+CASES += E35_CASES
 # which checks a file gets (29 Dec 2026): a package that calls APEX's import, or a script that only names it, is ordinary code; an
 # export, with its import calls at the start of a line, is not
 import tempfile  # noqa: E402

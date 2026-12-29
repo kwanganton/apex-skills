@@ -74,6 +74,12 @@ sudo ./ords-diag.sh
    saved list and grant what is lacking (`dbms_network_acl_admin.append_host_ace`), or web calls fail with ORA-24247.
 4. **Check that it really worked**: `select comp_id, version, status from dba_registry where comp_id = 'APEX';` must say VALID, and RDS > Logs & events
    must show no error for the option group. *Available* alone does not prove it.
+   **Start every check with the versions it found** (`select version_no from apex_release`, `select version_full from product_component_version`): some
+   checks do not exist in every version. Say *skipped, not in this version*, and never count that as passed.
+   **On the copy, let APEX compile every app**: `apex_util.set_workspace(...)`, then `apex_app_object_dependency.scan(p_application_id => <app>, p_options => 'ERRORS')`,
+   then read `apex_used_db_object_comp_props where error_message is not null` (seen in 24.2 and 26.1). Then open each report once with
+   `apex_region.open_query_context(..., p_max_rows => 1)` in an APEX session, with a second session that cancels what runs too long
+   (`rdsadmin.rdsadmin_util.cancel`). Try a fault again in a fresh APEX session before you believe it. Many faults will be old: compare with the live system.
 5. Restart ORDS. HTTP 570 on every page: `APEX_PUBLIC_USER` is locked or expired.
 
 ## Oracle version (RDS)

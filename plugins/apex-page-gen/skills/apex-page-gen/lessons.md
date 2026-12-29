@@ -698,6 +698,28 @@ Newest lessons are added at the end of their section.
 ### L100 Going to the new record after Create
 - **Fix:** hand over the address only when the person may open the record; otherwise say that it is made.
 
+### L101 A list that starts with a comment, again (G23)
+- **Cause:** a lesson without a check depends on somebody remembering it.
+- **Fix:** pagecheck G23. When a lesson can be checked in the file, write the check the same day.
+
+### L102 A Save process that had never worked
+- **Cause:** a page item is text; SQL wants one type for all branches of a CASE. In PL/SQL the same line works, which hides it.
+- **Fix:** `to_number(:P37_AMOUNT)`; lint rule E35.
+
+### L103 Let APEX compile the whole app
+- **Fix:** `app_check.sql <app>` after an install and after an upgrade. Keep the list from before to compare with. Not every line is a fault that hurts: look at the activity log for who uses the page.
+- **Reports need opening too:** the checker compiles, it does not run. A test that opens every report (`apex_region.open_query_context`, one row) must have a time limit in a second session, retry a
+  fault in a fresh APEX session on the report's own page (one failing report spoiled every grid after it), and run on a copy, never on the live database.
+
+### L104 Which version is this?
+- **Fix:** the first line of every check prints the Oracle and the APEX version it found. Test for the feature, not for a number. Missing means SKIPPED, not passed. `pagecheck.py --apex <version>`
+  (G24) compares the files with the database.
+
+### L105 A column with a list of values that is not there
+- **Fix:** show it as plain text, or give it a list. To find them in every app:
+  `select application_id, page_id, column_alias from apex_application_page_rpt_cols where display_as_code like '%LOV%' and named_list_of_values is null and inline_list_of_values is null`,
+  and the same in `apex_application_page_ir_col` (`display_text_as`, `named_lov`, `rpt_lov`).
+
 ## Template for a new lesson
 
 ```

@@ -6,7 +6,9 @@ What:  reads APEX import files (page_NNNNN_<TS>.sql, shell and component files: 
        the components; this checks the *calls themselves*, which fail at import (the run rolls back) or leave a page
        that will not open.
 Who:   run by hand (or by Claude) on every generated page file before handing it over.
-Usage: python -I pagecheck.py <files or folders> [--all-versions]
+Usage: python -I pagecheck.py <files or folders> [--all-versions] [--apex <version>]
+       --apex 24.2.4: the APEX version of the database the files go to; a file written for another release is reported (G24).
+       The last line names the APEX release(s) the files were written for.
        A folder is read recursively; by default only the newest version of each page_NNNNN_*.sql in it is checked
        (the older versions are history and may hold mistakes fixed later). --all-versions checks every file.
 Output: one line per finding, "RULE  file  component: message", then "N file(s) checked: clean" or the count.
@@ -81,6 +83,12 @@ Rules (each is a lesson in lessons.md):
       target stays for the whole session, so the next file in the same worksheet can act on the app before it (lessons
       L12, L34, L58; 22 Dec 2026, caught in review: 23 sign-in pages of 17 workspaces to be run in one go). A plug-in file
       to share (Component Export with placeholder ids, for App Builder's Import) needs none.
+  G23 a list of values (p_lov, p_list_of_values_query) whose query starts with a comment: APEX looks at the first word to
+      tell a query from a PL/SQL function body, so it runs the query as PL/SQL and the page stops with PLS-00428 (lesson L6;
+      29 Dec 2026: two lists of a page installed on 2 Dec, found by APEX's own code checker). Start with select or with.
+  G24 only with --apex: the file was written for another APEX release than the database has. The version comes first: ask the
+      database (select version_no from apex_release), then check. A file for an older release is refused after an upgrade,
+      one for a newer release fails on parameters that are not there yet (29 Dec 2026, the move from 24.2 to 26.1).
 """
 import re
 import sys
@@ -292,6 +300,12 @@ def check_file(path, text):
                     findings.append(('G20', comp, f'the list query handles a blank {parent}, but Optimize Refresh is on, '
                                                   'so it never runs then and the list is empty: set p_ajax_optimize_refresh N'))
                     break
+        # G23: a list whose query starts with a comment is taken for a PL/SQL function body
+        for p in ('p_lov', 'p_list_of_values_query'):
+            m = re.search(r"\n,?\s*" + p + r"=>(?:wwv_flow_string\.join\(wwv_flow_t_varchar2\(\s*)?'((?:[^']|'')*)", body_orig)
+            if m and re.match(r'\s*(--|/\*)', m.group(1)):
+                findings.append(('G23', comp, 'the list query starts with a comment, so APEX runs it as PL/SQL (PLS-00428): start with '
+                                              'select and put the note in the generator'))
         # G16: 26.1 wants the session state data type on editable columns (with an item type) and only there
         if proc.endswith('create_region_column') and re.search(r"p_version_yyyy_mm_dd=>'202[6-9]", text):
             if ('p_session_state_data_type' in names) != ('p_item_type' in names):
@@ -451,6 +465,12 @@ def check_item_ids(path, text):
     return out
 
 
+def release_of(text):
+    """The APEX release an import file was written for (p_release, e.g. 24.2.4), or None when it does not say."""
+    m = re.search(r"\bp_release\s*=>\s*'([\d.]+)'", text)
+    return m.group(1) if m else None
+
+
 def newest_pages(folder):
     """The files to check in a folder: the newest page_NNNNN_*.sql of each page, plus every other .sql."""
     out, newest = [], {}
@@ -467,7 +487,20 @@ def newest_pages(folder):
 
 def main(argv):
     all_versions = '--all-versions' in argv
-    args = [a for a in argv if not a.startswith('--')]
+    # --apex <version>: the version of the database the files go to (G24)
+    apex, rest = None, []
+    i = 0
+    while i < len(argv):
+        if argv[i] == '--apex':
+            apex = argv[i + 1] if i + 1 < len(argv) else ''
+            if not re.fullmatch(r'\d+\.\d+(\.\d+)*', apex):
+                print('--apex needs a version, e.g. --apex 24.2.4 (select version_no from apex_release)')
+                return 2
+            i += 1
+        else:
+            rest.append(argv[i])
+        i += 1
+    args = [a for a in rest if not a.startswith('--')]
     if not args:
         print(__doc__)
         return 2
@@ -481,13 +514,20 @@ def main(argv):
         else:
             print(f'E0  {p}  file not found')
             return 1
-    total, aliases = 0, {}
+    total, aliases, releases = 0, {}, set()
     for f in files:
         text = f.read_text(encoding='utf-8', errors='replace')
         if 'wwv_flow_imp' not in text:
             continue
         findings, alias = check_file(f, text)
         findings += check_item_ids(f, text)
+        # G24: year and number decide (24.2 against 26.1); a patch (24.2.4 against 24.2.9) does not
+        release = release_of(text)
+        if release:
+            releases.add(release)
+            if apex and release.split('.')[:2] != apex.split('.')[:2]:
+                findings.append(('G24', 'import_begin', f'the file was written for APEX {release}, the database has {apex}: '
+                                                        'make it again for that release'))
         if alias:
             aliases.setdefault((f.parent, alias), []).append(f)
         for rule, comp, msg in findings:
@@ -500,7 +540,8 @@ def main(argv):
             print(f'G5  {folder}  alias {alias}: used by {", ".join(sorted(pages))}')
             total += 1
     n = len(files)
-    print(f'{n} file(s) checked: ' + ('clean' if total == 0 else f'{total} finding(s)'))
+    written_for = f' (written for APEX {", ".join(sorted(releases))})' if releases else ''
+    print(f'{n} file(s) checked: ' + ('clean' if total == 0 else f'{total} finding(s)') + written_for)
     return 1 if total else 0
 
 

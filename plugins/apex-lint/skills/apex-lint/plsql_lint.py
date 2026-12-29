@@ -74,6 +74,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
       app.definition().has('x'), or keep the object in a variable
   E34 a PL/SQL BOOLEAN used as a condition inside a SQL statement (case when l_later then ...): ORA-00920, before Oracle 23
       the unit does not compile
+  E35 a CASE in a SQL statement that gives a number in one branch and a page item (text) in another: ORA-00932, every time
   W31 DBMS_LOB.WRITEAPPEND(lob, LENGTH(x), x): an emoji counts double in a CLOB, so the end of x is cut off
   W11 LIKE with a literal without % or _ (G-3195)       W12 a variable assigned to itself (G-2145)
   W13 GOTO (G-4310)                                      W14 NATURAL JOIN (G-3190)
@@ -101,6 +102,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W36 ATTRIBUTE_nn read from an APEX view that no longer fills it (from APEX 26.1): nothing is found, no error
   W37 an APEX release written into stored code that imports a component: refused after the next upgrade
   W38 LOCK TABLE ... WAIT n with a handler for ORA-30006 only: a table lock that times out raises ORA-00054
+  W39 a pattern "[^0-9]*( and ...)?": the greedy class takes the start of the optional group, which then never matches
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -285,6 +287,21 @@ def check_plsql(code, where, line_of=lambda p: None, private_fns=()):
                 findings.append((where, line_of(m.start(1)), 'E34',
                                  f'{m.group(1).upper()} is a PL/SQL BOOLEAN used inside SQL (ORA-00920): work the value out in a variable first, '
                                  "or compare a 'Y' / 'N' text"))
+    # E35 (29 Dec 2026, a Save process that had failed for everybody since November, found by APEX's own code checker):
+    #     "case when :P37_FREE_YN = 'Y' then 0 else nvl(:P37_AMOUNT, 0) end" in an INSERT / UPDATE. A page item is text, NVL gives
+    #     the type of its first argument, and SQL wants one type for all branches of a CASE: ORA-00932 expected NUMBER got CHAR.
+    #     Read: a CASE without another CASE in it, in a SQL statement, with one branch that is a bare number and another that is
+    #     a bind variable, alone or in NVL / COALESCE. Not flagged: TO_NUMBER(:ITEM), :new / :old columns, a CASE in PL/SQL.
+    for m in re.finditer(r'(?<![\w$#])case\b((?:(?!\bcase\b|\bend\b).)*)\bend\b', clean, re.I | re.S):
+        if not in_sql_statement(clean, m.start()):
+            continue
+        values = [v.strip() for v in re.findall(r'\b(?:then|else)\b(.*?)(?=\bwhen\b|\belse\b|\Z)', m.group(1), re.I | re.S)]
+        number = any(re.fullmatch(r'-?\s*\d+(?:\.\d+)?', v) for v in values)
+        item = next((v for v in values if re.fullmatch(r'(?:(?:nvl|coalesce)\s*\(\s*)?:[a-z]\w*(?:\s*,[^()]*\))?', v, re.I)), None)
+        if number and item:
+            findings.append((where, line_of(m.start()), 'E35',
+                             f'CASE in SQL with a number in one branch and {item} in another: a page item is text, so this is ORA-00932 '
+                             'every time it runs. Write to_number(:ITEM)'))
     # E13: SQLERRM / SQLCODE inside a SQL statement (ORA-00904: only PL/SQL knows them), e.g. in an UPDATE of an
     #      error log in an exception handler (added 7 Dec 2026, APP COURSERA_CFG_API)
     for m in re.finditer(r'\b(sqlerrm|sqlcode)\b', clean, re.I):
@@ -1436,6 +1453,26 @@ def lint_object_file(path, text):
                 findings.append((str(path), line, 'W37',
                                  'an APEX release written into stored code: after the next upgrade APEX refuses this import. Take '
                                  'API_COMPATIBILITY and VERSION_NO from APEX_RELEASE'))
+                break
+    # W39 (29 Dec 2026, PKG_CONTRACT_FINALIZE, found in review): "[^0-9]*( and ([0-9]+))?" on "20% and 30%": the greedy class runs
+    #     up to the next digit, over " and ", and as the group is optional nothing makes it step back: the group is always empty.
+    #     Read: a line with a REGEXP_ call or a pattern, its literals joined where a variable stands between them; a negated class
+    #     with a greedy * or + right before an optional group that starts with a character the class takes.
+    for n, row in enumerate(no_comments.split('\n'), 1):
+        if '[^' not in row or ')?' not in row:
+            continue
+        joined = re.sub(r"'\s*\|\|\s*[\w.$#]+\s*\|\|\s*'", '0', row)
+        for m in re.finditer(r'\[\^([^\]]+)\][*+](?!\?)\(([^()|\[\\.*+?])', joined):
+            depth, at = 1, m.end() - 1
+            while depth and at < len(joined):
+                depth += {'(': 1, ')': -1}.get(joined[at], 0)
+                at += 1
+            taken = re.sub(r'(.)-(.)', lambda r: ''.join(map(chr, range(ord(r[1]), ord(r[2]) + 1))), m.group(1))
+            if joined[at:at + 1] == '?' and m.group(2) not in taken and not re.search(
+                    r'(?i)lint-ok\s+W39\b', '\n'.join(text.split('\n')[max(0, n - 4):n + 1])):
+                findings.append((str(path), n, 'W39',
+                                 f'the pattern [^{m.group(1)}]* takes the first character of the optional group after it, so that group never '
+                                 'matches. Leave that character out of the class too, e.g. [^0-9 ]*( and ...)?'))
                 break
     # W32 (28 Dec 2026, a trigger's install script, found in review): USER_ERRORS also lists compiler warnings (PLW-...)
     #     when the session has PLSQL_WARNINGS on. A script that counts its rows and raises then stops on valid code, and a

@@ -258,6 +258,12 @@ CASES = [
     ('G22 not: a component export with placeholders', '--   Export Type:     Component Export\n'
      + IMPORT.replace('workspace_id=>1', 'workspace_id=>1000000000000000') + HEAD + page() + END, set()),
     ('G22 still: a component export of a real app', '--   Export Type:     Component Export\n' + IMPORT + HEAD + page() + END, {'G22'}),
+    ('G23 list query starting with a comment',
+     HEAD + page() + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(70)\n,p_name=>'P5_A'\n,p_lov=>wwv_flow_string.join(wwv_flow_t_varchar2(\n'-- the active ones',\n'select d, r from t'))\n);\n" + END, {'G23'}),
+    ('G23 list query on one line, starting with a comment',
+     HEAD + page() + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(70)\n,p_name=>'P5_A'\n,p_lov=>'/* x */ select d, r from t'\n);\n" + END, {'G23'}),
+    ('G23 not: comment after the first line, static list',
+     HEAD + page() + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(70)\n,p_name=>'P5_A'\n,p_lov=>wwv_flow_string.join(wwv_flow_t_varchar2(\n'select d, r',\n'-- the active ones',\n'  from t'))\n);\nwwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(71)\n,p_name=>'P5_B'\n,p_lov=>'STATIC2:--;1'\n);\n" + END, set()),
     ('G6 still: remove_flow only named in a text value',
      "begin\nx := 'wwv_flow_imp.remove_flow(';\n" + page() + 'end;\n/\n', {'G6'}),
 ]
@@ -296,7 +302,18 @@ def main():
             ok = (got > 0) == (want > 0)
             wrong += not ok
             print(('ok     ' if ok else 'WRONG  ') + f'{label}: expected {want}, got {got}')
-    total = len(CASES) + 4
+        # G24: the release a file is for, against the database's
+        rel = Path(tmp) / 'release'
+        rel.mkdir()
+        (rel / 'page_00005_20261205_0900.sql').write_text(TARGET + IMPORT.replace('p_default_workspace_id=>1', "p_release=>'24.2.4'\n,p_default_workspace_id=>1", 1)
+                                                          + HEAD + page('A5') + 'end;\n/\n')
+        for label, extra, want in [('G24 same release, other patch', ['--apex', '24.2.9'], 0), ('G24 newer database', ['--apex', '26.1.6'], 1),
+                                   ('G24 not asked', [], 0), ('G24 no version given', ['--apex'], 2)]:
+            rc = pagecheck.main([str(rel)] + extra)
+            ok = rc == want
+            wrong += not ok
+            print(('ok     ' if ok else 'WRONG  ') + f'{label}: expected {want}, got {rc}')
+    total = len(CASES) + 8
     print(f'all {total} cases right' if not wrong else f'{wrong} of {total} cases WRONG')
     return 1 if wrong else 0
 

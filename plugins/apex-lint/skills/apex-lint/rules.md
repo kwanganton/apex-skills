@@ -876,6 +876,12 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   statement that writes at least PARSED (`dbms_sql.parse` of an INSERT / UPDATE / DELETE / MERGE runs nothing; never do it with DDL, which it does run).
 - **Not flagged:** the variable in PL/SQL itself, and a column with the same name.
 
+## E35: a CASE in SQL of a number and a page item
+
+- **Why:** a page item is text, `NVL` gives the type of its first argument, and SQL wants one type for all branches of a CASE.
+- **Fix:** `to_number(:P37_AMOUNT)`.
+- **Not flagged:** the same CASE in PL/SQL (it converts), `TO_NUMBER(:ITEM)`, `:new.` / `:old.` columns, branches that are all text.
+
 ## E3, wider since 28 Dec 2026
 
 - The specification may be in another file of the same folder (one file with all specs, a file per body), and a private function without
@@ -912,6 +918,11 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 
 - **Why:** ORA-30006 is raised by `select ... for update wait n`. `lock table ... wait n` raises ORA-00054 when the wait runs out.
 - **Fix:** `pragma exception_init(e_busy, -54)`, or handle both when the unit also locks rows.
+
+## W39: a greedy class in front of an optional group
+
+- **Why:** `[^0-9]*` takes everything up to the next digit, " and " included. The group is optional, so nothing makes the pattern step back.
+- **Fix:** leave the group's first character out of the class: `[^0-9 ]*( and ([0-9]+))?`. Test the pattern on a text that has the second value.
 
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 

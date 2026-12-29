@@ -1,6 +1,6 @@
 ---
 name: apex-page-gen
-description: Build Oracle APEX pages with Python generators that write APEX 24.2 import files (page_NNNNN_<timestamp>.sql, application shell, update scripts), plus pagecheck.py (import-structure check, rules G1-G9) and lessons.md (every generator mistake seen on a real install, with its fix). Use when creating or changing an APEX page, region, report, form, dialog, menu entry or shared component through a generator; when starting a generator for an app; when a generated page fails to import (PLS-00201 / PLS-00306 / PLS-00703 / ORA-00001 / ORA-02291) or fails to open after import (ORA-01403); and whenever a new kind of generator mistake turns up, to add it as a lesson.
+description: Build Oracle APEX pages with Python generators that write APEX 24.2 import files (page_NNNNN_<timestamp>.sql, application shell, update scripts), plus pagecheck.py (import-structure check, rules G1-G24) and lessons.md (every generator mistake seen on a real install, with its fix). Use when creating or changing an APEX page, region, report, form, dialog, menu entry or shared component through a generator; when starting a generator for an app; when a generated page fails to import (PLS-00201 / PLS-00306 / PLS-00703 / ORA-00001 / ORA-02291) or fails to open after import (ORA-01403); and whenever a new kind of generator mistake turns up, to add it as a lesson.
 ---
 
 # apex-page-gen: build APEX pages with a generator
@@ -20,6 +20,7 @@ Files in this skill's folder (the base directory shown when the skill loads):
 | `SKILL.md` | this method |
 | `lessons.md` | every known generator mistake: what it looked like, the cause, the fix |
 | `pagecheck.py` | checks generated import files for the G mistakes: `python -I pagecheck.py <files or folders>` |
+| `app_check.sql` | after an install or an upgrade: APEX compiles the code of every page against the real tables: `@app_check.sql <app>` |
 | `pagecheck_test.py` | its test cases: `python -I pagecheck_test.py` |
 | `features/README.md` | native 24.2 features worth suggesting (workflows, approvals, search, automations, e-mail templates, data loads ...): what each replaces, where Oracle's working example is |
 | `features/workflow_and_tasks.md`, `features/other_features.md` | how to generate them, with calls taken from Oracle's 24.2 sample apps |
@@ -133,6 +134,9 @@ Run every query the page will use against real data before handing the page over
 
 ## 4. Run, check, hand over
 
+0. **The version comes first.** Ask the database the files go to (`select version_no from apex_release`), never a note or your memory, and give it to
+   pagecheck (`--apex 24.2.4`). In a script, look whether a feature is there instead of comparing numbers. A test this version does not have is
+   reported as skipped, never counted as passed.
 1. Copy the newest generator to `gen_..._<timestamp>.py` and make the change there; its docstring says what changed
    and why. Run it with `python -I`. It refuses to overwrite an existing file.
 2. Check every file it wrote and fix every finding in the **generator** (never hand-edit output), then regenerate:
@@ -141,7 +145,7 @@ Run every query the page will use against real data before handing the page over
 3. Add the version to `page_NNNNN_versions.md` (newest first, Install and Revert lines) and to the project's changelog.
 4. Hand over the install list: one `@` line per file with its full path, in order (database objects, then the shell
    if it changed, then the pages). SQL Developer does not resolve relative `@` paths against the script's folder.
-5. After installing, open the page and check the activity log:
+5. After installing, run `@app_check.sql <app>` and compare with the list from before (old pages have old faults). Then open the page and check the activity log:
    `select view_date, page_id, error_message from apex_workspace_activity_log where application_id = :app and
    error_message is not null order by view_date desc`.
 
