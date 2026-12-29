@@ -720,6 +720,16 @@ Newest lessons are added at the end of their section.
   `select application_id, page_id, column_alias from apex_application_page_rpt_cols where display_as_code like '%LOV%' and named_list_of_values is null and inline_list_of_values is null`,
   and the same in `apex_application_page_ir_col` (`display_text_as`, `named_lov`, `rpt_lov`).
 
+### L106 A photo upload that takes phone photos nobody can show
+- **Cause:** many phones save photos as HEIC. Browsers other than Safari, and MaxPrint, cannot read it, and nothing said so.
+- **Fix:** look at the first bytes when a photo is chosen (bytes 5-8 `ftyp`, then `hei` / `hev` / `mif1`), turn it into JPEG in the browser (heic-to from jsDelivr
+  with an integrity hash, loaded only then: 2 to 4 seconds) and put it in the upload with a `DataTransfer`, then trigger `change`; hold the submit back meanwhile
+  (`apexbeforepagesubmit`, `apex.event.gCancelFlag = true`). For an iPhone set `accept` to `image/jpeg,image/png`: it converts the photo itself. The server refuses
+  anything that is not a JPEG or PNG, by its bytes. Test in headless Edge with real photos, on a local web server (`--virtual-time-budget` stops the converter's worker).
+
+### L107 A file check that looks at one name while the save takes several
+- **Fix:** check exactly what the save will take: loop over `apex_string.split(:ITEM, ':')`, test every file, and refuse when the number of files found is not the one expected.
+
 ## Template for a new lesson
 
 ```
