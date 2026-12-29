@@ -59,4 +59,7 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 - **Amazon Linux 2023 stays on its release until told otherwise.** For security updates: `dnf upgrade --security --releasever=latest`, then restart what `needs-restarting -s` names.
 - **An Elastic IP without an instance is not automatically unused.** RDS databases and load balancers leave "Associated instance ID" empty. Look at the association ID, and at EC2 > Network interfaces > Description
   (`RDSNetworkInterface` = a database), before releasing one. First delete DNS names that point at it, or its next owner can serve pages on your name.
+- **After an APEX upgrade compare broken objects by name, not by count.** One repaired and one newly broken object give the same number. Save `owner | type | name` of every invalid object before, and look only at lines that are new.
+- **A check script must fail on a database that was never upgraded.** Print the server name and the version, and compare with an expected value; "no rows selected" must not mean good in one part and bad in another.
+- **To test many sites on a copy**, start a separate browser profile with `--host-resolver-rules="MAP <name> <test server IP>, ..."`. A site that forwards to another name needs both names in the list, or you end up on the live one.
 - **Deleting a load balancer does not delete its security groups**, and AWS refuses to delete a group that is in use.

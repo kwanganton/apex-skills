@@ -64,7 +64,10 @@ sudo ./ords-diag.sh
    Console form: the APEX version starts on the **oldest** in the list, and the option name may start on another option than the one you want.
    `TIMEZONE`, if the current group has it, must get the same value, as it is permanent; do not confuse it with `TIMEZONE_FILE_AUTOUPGRADE`.
    A restored copy of several hundred GB can need most of a day to load its storage: wait for 100% before timing the upgrade.
-2. If APEX uses Oracle's CDN: `select version_no from apex_release;`, then
+   Measured once (4 vCPU, 16 GB, 24.2 to 26.1, about 85 apps): 17 minutes with every site away. RDS logs *shutdown* and *restarted* in the first two minutes and
+   nothing at the end, so watch `apex_release` and the option group's *In sync* instead.
+2. If APEX uses Oracle's CDN, check that the address names the new version (`select apex_instance_admin.get_parameter('IMAGE_PREFIX') from dual;`). In our test the
+   upgrade moved it by itself. If it did not: `select version_no from apex_release;`, then
    `exec apex_instance_admin.set_parameter('IMAGE_PREFIX', 'https://static.oracle.com/cdn/apex/<version>/');` and `commit;`.
    Otherwise put the new version's images on the web server. Wrong or missing: pages open without styles.
 3. **Network access**: grants made to the APEX schema by name (`APEX_240200`) may be missing for the new one. Compare with the
