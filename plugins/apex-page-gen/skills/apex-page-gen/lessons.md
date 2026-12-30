@@ -732,6 +732,20 @@ Newest lessons are added at the end of their section.
 ### L107 A file check that looks at one name while the save takes several
 - **Fix:** check exactly what the save will take: loop over `apex_string.split(:ITEM, ':')`, test every file, and refuse when the number of files found is not the one expected.
 
+### L108 A list with its own fields, drawn by PL/SQL
+- **Fix:** the script fills the item on every Save, with `[]` when there is no list; the server refuses a missing list, so a script that did not run never loses typed values quietly. Keep *Reload on Submit: Only for Success*, or a refused save
+  draws the list again from the database. Give the block `box-sizing: border-box` for everything in it. `apex.page.warnOnUnsavedChanges(null, fn)` (after `apexreadyend`) covers fields APEX does not know. A region that is refreshed does not run
+  the page's Before Header check: check the right in the function too.
+
+### L109 A bar that should stay at the bottom of the screen
+- **Fix:** put it on the row: `.row:has(> .col > .my-bar) { position: sticky; bottom: 0; z-index: 5; }`, the bar as the last region of the page. Test by scrolling, not with a picture of the whole page.
+
+### L110 One switch for several things forgets what each was
+- **Fix:** a switch changes what it stands beside. For things that belong together, say so on the screen, and refuse the one combination that makes no sense, with the reason.
+
+### L111 A list limited to what the person may see erases a stored value
+- **Fix:** always add the stored value to the list, with a neutral text when the person may not see the record, or make the item read only.
+
 ## Template for a new lesson
 
 ```
