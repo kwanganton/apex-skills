@@ -1,6 +1,6 @@
 {
   "name": "aws-ords-manager",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "description": "Set up, link, upgrade, move and troubleshoot Oracle REST Data Services (ORDS) web servers on AWS: EC2 in front of RDS for Oracle with APEX, with upgrades rehearsed on copies that cannot reach production.",
   "author": {
     "name": "kwanganton"

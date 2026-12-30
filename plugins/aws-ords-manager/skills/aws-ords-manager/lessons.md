@@ -10,6 +10,9 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 
 ## Learned so far
 
+- **Stop the rehearsal machines when the tests are done.** A stopped database and server cost only their disks. RDS starts a stopped database again by itself after 7 days, so note the date.
+- **A server without an Elastic IP gives its public address back when it is stopped.** Any web name still pointing there can end up at a stranger's server: remove the DNS record in the same step, and
+  check scripts for the old address.
 - **Build the replacement server against a copy, not production.** It then has no route to production until the move, so no mistake
   during the install can upgrade the live ORDS schema.
 - **Do not reuse production's security groups for a rehearsal.** The web server's group is itself the permission to reach the
