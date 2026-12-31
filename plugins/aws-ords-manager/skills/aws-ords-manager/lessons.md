@@ -10,6 +10,11 @@ These steps are written from manuals and planning. Try them on a copy, and expec
 
 ## Learned so far
 
+- **Give visitors a decent page while ORDS is away.** On an Apache proxy, `ErrorDocument 503` in the main settings is inherited by every virtual host. ORDS itself answers 570 to 574 when it runs without its database:
+  `ProxyErrorOverride On 502 503 504 570 571 572 573 574` (Apache 2.4.47 or newer) hands only those to Apache, which uses the `ErrorDocument` of 500 for the 57x codes. If a rule refuses requests without a secret header, put the
+  page's text in the `ErrorDocument` line itself, as a separate file is fetched by a second internal request. Cloudflare shows its own page for 502 and 504.
+- **Test proxy settings in a second Apache** run by an ordinary user on a local port, with a small script answering as ORDS, before touching the live one.
+- **After ORDS is back, Apache may answer 503 for up to a minute more** (`retry`, default 60 seconds). Wait before calling a site broken.
 - **Stop the rehearsal machines when the tests are done.** A stopped database and server cost only their disks. RDS starts a stopped database again by itself after 7 days, so note the date.
 - **A server without an Elastic IP gives its public address back when it is stopped.** Any web name still pointing there can end up at a stranger's server: remove the DNS record in the same step, and
   check scripts for the old address.
