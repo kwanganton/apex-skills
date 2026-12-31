@@ -746,6 +746,24 @@ Newest lessons are added at the end of their section.
 ### L111 A list limited to what the person may see erases a stored value
 - **Fix:** always add the stored value to the list, with a neutral text when the person may not see the record, or make the item read only.
 
+### L112 A button position that the region's template does not have
+- **Cause:** the position was copied from an older export, where the region had another template. Lint and pagecheck do not read templates.
+- **Fix:** read the slots of the template first: `select template_name, template from apex_application_temp_region where application_id = :app and template_name = 'Standard'`. A button under
+  the fields is `CREATE` (right) or `CLOSE` (left). With *removeHeader* the EDIT and COPY slots are hidden too. *Blank with Attributes* has PREVIOUS and NEXT only.
+
+### L113 A button that sends a file, on a page that reloads only for success (G25)
+- **Fix:** `p_reload_on_submit=>'A'` in `create_page` on every page with an After Submit process that downloads. (A download in a Before Header process of its own page needs none.)
+
+### L114 A hidden item filled before the header, emptied when the page is drawn (G26)
+- **Cause:** `p_use_cache_before_default=>'NO'` (Source used: always) with no source.
+- **Fix:** leave the parameter out for an item that a process fills. Better: do not carry the value through the browser at all; read it again in the save process.
+
+### L115 Long columns joined inside SQL (ORA-01489)
+- **Fix:** test one column at a time (`instr(upper(a), x) > 0 or instr(upper(b), x) > 0`); for a hash, hash each long column first, or build a CLOB in PL/SQL.
+
+### L116 A public form that must answer the same for everybody
+- **Fix:** check lengths (`lengthb`), lookups and formats before the account check; after it, catch everything, undo, log, and answer as always. Count the try (`public_guard.log_submit`) before the save.
+
 ## Template for a new lesson
 
 ```

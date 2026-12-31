@@ -89,6 +89,11 @@ Rules (each is a lesson in lessons.md):
   G24 only with --apex: the file was written for another APEX release than the database has. The version comes first: ask the
       database (select version_no from apex_release), then check. A file for an older release is refused after an upgrade,
       one for a newer release fails on parameters that are not there yet (29 Dec 2026, the move from 24.2 to 26.1).
+  G25 an After Submit process that sends a file (apex_data_export.download, wpg_docload, apex_http.download, a call of a package's
+      EXPORT or DOWNLOAD) on a page without p_reload_on_submit=>'A': APEX stops with "Downloads are not supported if the page
+      attribute Reload on Submit is set to Only for Success" (lesson L113; 31 Dec 2026, caught in review).
+  G26 a hidden item with p_use_cache_before_default=>'NO' and no source, that a Before Header process fills: APEX empties it when it
+      draws the page, so the submit sends nothing (lesson L114; APP 27 Nov 2026, APP 31 Dec 2026).
 """
 import re
 import sys
@@ -465,6 +470,29 @@ def check_item_ids(path, text):
     return out
 
 
+def check_page_processes(text):
+    """G25 and G26: what the page's processes do against the page's and the items' attributes. Input: the file's text. Output: findings."""
+    out, blanked = [], strings_blanked(text)
+    found = [(m.group(1), m.start()) for m in CALL.finditer(blanked)]
+    bodies = [(proc, text[pos:(found[i + 1][1] if i + 1 < len(found) else len(text))]) for i, (proc, pos) in enumerate(found)]
+    processes = [b for proc, b in bodies if proc.endswith('create_page_process')]
+    # G25: a file sent after submit needs Reload on Submit: Always
+    pages = [b for proc, b in bodies if proc.endswith('create_page')]
+    if pages and not re.search(r"p_reload_on_submit=>'A'", pages[0]):
+        for b in processes:
+            if "p_process_point=>'AFTER_SUBMIT'" in b and re.search(r'(?i)\b(wpg_docload\.\w+|apex_http\.download|\w+\.export|\w+\.download)\s*\(', re.sub(r'--[^\n]*', '', b)):
+                name = re.search(r"p_process_name=>'([^']*)'", b)
+                out.append(('G25', f"process {name.group(1) if name else '?'}", "sends a file after submit, but the page has no p_reload_on_submit=>'A': APEX refuses the download"))
+    # G26: a hidden item that a Before Header process fills must keep its value when the page is drawn
+    filled = ' '.join(re.sub(r'--[^\n]*', '', b) for b in processes if "p_process_point=>'BEFORE_HEADER'" in b and "'NATIVE_PLSQL'" in b)
+    for proc, b in bodies:
+        if proc.endswith('create_page_item') and "p_display_as=>'NATIVE_HIDDEN'" in b and "p_use_cache_before_default=>'NO'" in b and 'p_source=>' not in b:
+            name = re.search(r"p_name=>'(\w+)'", b).group(1)
+            if re.search(rf'(?i):{name}\s*:=|\binto\b[^;]*?:{name}\b(?=[^;]*?\bfrom\b)', filled):
+                out.append(('G26', f'item {name}', "a Before Header process fills it, but p_use_cache_before_default=>'NO' empties it when the page is drawn: leave that parameter out"))
+    return out
+
+
 def release_of(text):
     """The APEX release an import file was written for (p_release, e.g. 24.2.4), or None when it does not say."""
     m = re.search(r"\bp_release\s*=>\s*'([\d.]+)'", text)
@@ -521,6 +549,7 @@ def main(argv):
             continue
         findings, alias = check_file(f, text)
         findings += check_item_ids(f, text)
+        findings += check_page_processes(text)
         # G24: year and number decide (24.2 against 26.1); a patch (24.2.4 against 24.2.9) does not
         release = release_of(text)
         if release:

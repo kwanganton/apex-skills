@@ -302,6 +302,26 @@ def main():
             ok = (got > 0) == (want > 0)
             wrong += not ok
             print(('ok     ' if ok else 'WRONG  ') + f'{label}: expected {want}, got {got}')
+        # G25 and G26: processes against the page's and the items' attributes
+        def proc_(point, code):
+            return f"wwv_flow_imp_page.create_page_process(\n p_id=>1\n,p_process_point=>'{point}'\n,p_process_type=>'NATIVE_PLSQL'\n,p_process_name=>'X'\n,p_process_sql_clob=>'{code}'\n);\n"
+
+        def page_(extra=''):
+            return f"wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'A'{extra}\n);\n"
+
+        def hid(extra=''):
+            return f"wwv_flow_imp_page.create_page_item(\n p_id=>2\n,p_name=>'P5_X'{extra}\n,p_display_as=>'NATIVE_HIDDEN'\n);\n"
+        no_ = "\n,p_use_cache_before_default=>'NO'"
+        for label, text_, want in [
+            ('G25 export after submit', page_() + proc_('AFTER_SUBMIT', 'my_ui.export(1);'), 1), ('G25 page always reloads', page_("\n,p_reload_on_submit=>'A'") + proc_('AFTER_SUBMIT', 'my_ui.export(1);'), 0),
+            ('G25 download before the header', page_() + proc_('BEFORE_HEADER', 'my_files.download(1);'), 0), ('G25 only named in a comment', page_() + proc_('AFTER_SUBMIT', '-- my_ui.export(1)\nnull;'), 0),
+            ('G26 filled by select into', page_() + hid(no_) + proc_('BEFORE_HEADER', 'select max(a) into :P5_X from t;'), 1), ('G26 filled by :=', page_() + hid(no_) + proc_('BEFORE_HEADER', ':P5_X := 1;'), 1),
+            ('G26 keeps its value', page_() + hid() + proc_('BEFORE_HEADER', ':P5_X := 1;'), 0), ('G26 only read', page_() + hid(no_) + proc_('BEFORE_HEADER', 'select max(a) into :P5_Y from t where b = :P5_X;'), 0),
+        ]:
+            got = len(pagecheck.check_page_processes(text_))
+            ok = got == want
+            wrong += not ok
+            print(('ok     ' if ok else 'WRONG  ') + f'{label}: expected {want}, got {got}')
         # G24: the release a file is for, against the database's
         rel = Path(tmp) / 'release'
         rel.mkdir()
@@ -313,7 +333,7 @@ def main():
             ok = rc == want
             wrong += not ok
             print(('ok     ' if ok else 'WRONG  ') + f'{label}: expected {want}, got {rc}')
-    total = len(CASES) + 8
+    total = len(CASES) + 16
     print(f'all {total} cases right' if not wrong else f'{wrong} of {total} cases WRONG')
     return 1 if wrong else 0
 
