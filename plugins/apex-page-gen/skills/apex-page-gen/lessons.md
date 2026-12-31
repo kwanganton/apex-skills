@@ -771,6 +771,10 @@ Newest lessons are added at the end of their section.
 - **Fix:** the watcher goes on the Global Page (Sign In included); every kept record holds the owner (name and account number) and only that owner's are shown; after Sign Out a flag stops all writing, also in
   other tabs (`storage` event).
 
+### L119 A file changed after it was handed over, with the same `?v=` stamp
+- **Fix:** once an install list has been given, every changed file gets a new timestamp and the pages a new `?v=`, whether or not the user said it is installed. After an install, fetch each script at the
+  address the page uses and compare it with the repo. See L14.
+
 ## Template for a new lesson
 
 ```
