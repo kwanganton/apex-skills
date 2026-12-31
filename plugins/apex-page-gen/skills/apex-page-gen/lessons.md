@@ -775,7 +775,7 @@ Newest lessons are added at the end of their section.
 - **Fix:** once an install list has been given, every changed file gets a new timestamp and the pages a new `?v=`, whether or not the user said it is installed. After an install, fetch each script at the
   address the page uses and compare it with the repo. See L14.
 
-### L120 A log that public pages can write to, with one limit for everybody
+### L122 A log that public pages can write to, with one limit for everybody
 - **Fix:** people who are not signed in get their own, lower limit (an hour and a day), and one row says that a limit was reached.
 
 ### L121 An app-wide error handler that overwrites the page's own message
