@@ -821,6 +821,21 @@ for text_, want in W39_CASES:
         failed += 1
         print('FAIL W39', want, text_[:200], [f[2] for f in findings])
 CASES += W39_CASES
+# W40 a job at a fixed hour without a start date (31 Dec 2026)
+W40_S = "begin\n  %sdbms_scheduler.create_job(job_name => 'J', job_type => 'STORED_PROCEDURE', job_action => 'P.X',\n    %s enabled => true);\nend;\n/\n"
+W40_CASES = [
+    (W40_S % ('', "repeat_interval => 'FREQ=DAILY;BYHOUR=3',"), True),
+    (W40_S % ('', "start_date => systimestamp at time zone 'Etc/UTC', repeat_interval => 'FREQ=DAILY;BYHOUR=3',"), False),
+    (W40_S % ('', "repeat_interval => 'FREQ=MINUTELY;INTERVAL=5',"), False),
+    (W40_S % ('-- lint-ok W40: any hour will do\n  ', "repeat_interval => 'FREQ=DAILY;BYHOUR=3',"), False),
+]
+for text_, want in W40_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W40' for f in findings) != want:
+        failed += 1
+        print('FAIL W40', want, text_[:200], [f[2] for f in findings])
+CASES += W40_CASES
 # E32 / E33 / E3 wider / W34 (28 Dec 2026, the offline kit, all found in review)
 J = ("create or replace package body p as\n    procedure x(p_in in json_object_t) is\n        l_o json_object_t := json_object_t();\n"
      "        l_c clob;\n        l_n number;\n    begin\n        %s\n    end x;\nend p;\n/\n")

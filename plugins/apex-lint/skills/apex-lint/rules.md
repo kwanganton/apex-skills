@@ -928,6 +928,12 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 - **Why:** `[^0-9]*` takes everything up to the next digit, " and " included. The group is optional, so nothing makes the pattern step back.
 - **Fix:** leave the group's first character out of the class: `[^0-9 ]*( and ([0-9]+))?`. Test the pattern on a text that has the second value.
 
+## W40: a job at a fixed hour, without a start date
+
+- **Why:** with no `start_date`, the Scheduler reads `BYHOUR` in the time zone of the session that creates the job. "03:30 UTC" in the
+  comment becomes 03:30 local time when it is installed from a PC with another zone.
+- **Fix:** `start_date => systimestamp at time zone 'Etc/UTC'` (or the zone that is meant). Silence with `-- lint-ok W40: why`.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a

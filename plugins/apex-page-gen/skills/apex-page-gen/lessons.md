@@ -775,6 +775,16 @@ Newest lessons are added at the end of their section.
 - **Fix:** once an install list has been given, every changed file gets a new timestamp and the pages a new `?v=`, whether or not the user said it is installed. After an install, fetch each script at the
   address the page uses and compare it with the repo. See L14.
 
+### L120 A log that public pages can write to, with one limit for everybody
+- **Fix:** people who are not signed in get their own, lower limit (an hour and a day), and one row says that a limit was reached.
+
+### L121 An app-wide error handler that overwrites the page's own message
+- **Fix:** show `p_error.message` when it does not repeat the database's text; log the error behind it. `app_template/db/09_app_error_log.sql`, `PAGE_MESSAGE`.
+
+### L120 A dialog that hands the next page's address to the page behind it
+- **Cause:** `apex_page.get_url` called on a modal dialog page wraps the address of a normal page into an action for that dialog; after the close there is no dialog to act on.
+- **Fix:** `apex_page.get_url(..., p_plain_url => true)` for an address that leaves the dialog in an item. The page behind may also take `target` out of such a wrapper.
+
 ## Template for a new lesson
 
 ```

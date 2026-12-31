@@ -103,6 +103,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W37 an APEX release written into stored code that imports a component: refused after the next upgrade
   W38 LOCK TABLE ... WAIT n with a handler for ORA-30006 only: a table lock that times out raises ORA-00054
   W39 a pattern "[^0-9]*( and ...)?": the greedy class takes the start of the optional group, which then never matches
+  W40 CREATE_JOB with BYHOUR and no start_date: the hour then follows the time zone of whoever installs it
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1474,6 +1475,17 @@ def lint_object_file(path, text):
                                  f'the pattern [^{m.group(1)}]* takes the first character of the optional group after it, so that group never '
                                  'matches. Leave that character out of the class too, e.g. [^0-9 ]*( and ...)?'))
                 break
+    # W40 (31 Dec 2026, a nightly purge job, found in review): without a start_date the Scheduler takes the session's time zone
+    #     for BYHOUR, so the same script runs the job at another hour when somebody else installs it.
+    #     Read: CREATE_JOB( ... ); with BYHOUR in it and neither start_date nor a schedule_name.
+    for m in re.finditer(r'(?is)\bdbms_scheduler\s*\.\s*create_job\s*\(.*?\)\s*;', no_comments):
+        line = no_comments.count('\n', 0, m.start()) + 1
+        if (not re.search(r'(?i)\bbyhour\b', m.group(0)) or re.search(r'(?i)\b(?:start_date|schedule_name)\b', m.group(0)) or
+                re.search(r'(?i)lint-ok\s+W40\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1]))):
+            continue
+        findings.append((str(path), line, 'W40',
+                         "BYHOUR without a start_date: the hour follows the time zone of the session that installs the job. Add "
+                         "start_date => systimestamp at time zone '<zone>'"))
     # W32 (28 Dec 2026, a trigger's install script, found in review): USER_ERRORS also lists compiler warnings (PLW-...)
     #     when the session has PLSQL_WARNINGS on. A script that counts its rows and raises then stops on valid code, and a
     #     trigger made DISABLED stays off. Read: SELECT COUNT(...) ... FROM USER_ERRORS up to its ';' without ATTRIBUTE,
