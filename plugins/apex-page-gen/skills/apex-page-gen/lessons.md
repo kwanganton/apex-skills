@@ -764,6 +764,13 @@ Newest lessons are added at the end of their section.
 ### L116 A public form that must answer the same for everybody
 - **Fix:** check lengths (`lengthb`), lookups and formats before the account check; after it, catch everything, undo, log, and answer as always. Count the try (`public_guard.log_submit`) before the save.
 
+### L117 A script file's global that comes from a file the page does not load
+- **Fix:** look in `apex_applications` / the live pages' `javascript_file_urls`, not in a file's header; name every needed file on the page. A stand-in page for tests loads only what the page file lists.
+
+### L118 What is kept on the device carries its owner, and Sign Out is watched on every page
+- **Fix:** the watcher goes on the Global Page (Sign In included); every kept record holds the owner (name and account number) and only that owner's are shown; after Sign Out a flag stops all writing, also in
+  other tabs (`storage` event).
+
 ## Template for a new lesson
 
 ```
