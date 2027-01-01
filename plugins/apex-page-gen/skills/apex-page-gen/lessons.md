@@ -853,6 +853,10 @@ Newest lessons are added at the end of their section.
 - **Cause:** Cloudflare's answer is good for 5 minutes and was checked only once the files had arrived. Besides, the script gave up after 40 silent seconds and then sent all files, only to have the reason logged; and its last try drew the box inside a part of the page that had been moved out of sight.
 - **Fix:** confirm the answer by a small call before the upload and give a one-time pass (`TURNSTILE_API.PRECHECK`, `CHECK_CALLBACK`); never send files after a failed check; photos made smaller on the phone; a window with the progress. Whole standard: `features/public_forms.md`. Test with an upload of more than 5 minutes.
 
+### L141 `apex.server.process` inside an `apexbeforepagesubmit` handler lifts the hold on the submit
+- **Cause:** the handler set `apex.event.gCancelFlag = true` and then made a call to the server; `apex.server.process()` sets the flag back to false, so the form left at once with an answer that the call had just used up. The tests passed, because the test page had a stand-in for `apex.server.process` that did not touch the flag; cases that started without an answer used a timer and were right.
+- **Fix:** start the call after the handler has returned (`setTimeout(..., 0)`) and set the flag as the handler's very last statement. Test with APEX's own JavaScript and only the server's answers faked, and with a real submission before the install is called finished.
+
 ## Template for a new lesson
 
 ```
