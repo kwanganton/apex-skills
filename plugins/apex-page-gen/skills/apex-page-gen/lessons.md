@@ -857,6 +857,13 @@ Newest lessons are added at the end of their section.
 - **Cause:** the handler set `apex.event.gCancelFlag = true` and then made a call to the server; `apex.server.process()` sets the flag back to false, so the form left at once with an answer that the call had just used up. The tests passed, because the test page had a stand-in for `apex.server.process` that did not touch the flag; cases that started without an answer used a timer and were right.
 - **Fix:** start the call after the handler has returned (`setTimeout(..., 0)`) and set the flag as the handler's very last statement. Test with APEX's own JavaScript and only the server's answers faked, and with a real submission before the install is called finished.
 
+### L142 A page without its fields on APEX 26.1 (G30)
+- **Cause:** a 26.1 region says where its fields go (`p_plug_item_display_point`). Left out, nothing is stored and APEX draws the region without them: no error, and the dictionary lists the fields as usual. Pages upgraded by APEX itself have ABOVE.
+- **Fix:** write `'ABOVE'` on every region with fields. The comparison with real exports had listed this parameter as "always there, missing here" and it was passed over: every line of that list is checked before an install. And open every kind of page once before the app goes on. To find it in all apps: `select application_id, page_id from apex_application_page_regions where items > 0 and display_item_position_code is null`.
+
+### L143 The app-wide rule "Must Not Be Public User" blocks the public pages too
+- **Fix:** an app with public pages gets no app-wide rule (*No application authorization required*), and a role on every page (`authorization_scheme is null` on a page that needs a sign-in: none). Open every public page without a sign-in after changing that setting.
+
 ## Template for a new lesson
 
 ```

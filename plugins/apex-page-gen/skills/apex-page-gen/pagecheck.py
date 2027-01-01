@@ -97,6 +97,7 @@ Rules (each is a lesson in lessons.md):
       page colour is the stronger rule since APEX 26.1 and the page turns dark brown (lesson L126; six public forms, 1 Jan 2027).
   G29 the primary key column of an interactive report with p_available_clientside=>'N' in a 26.1 file: APEX needs its value in the browser and
       refuses the import with ORA-02290 WWV_FLOW_WS_COL_AV_CLIENT_CK (lesson L137; APP app 174 page 9103, 1 Jan 2027).
+  G30 a region with page items and no p_plug_item_display_point in a 26.1 file: APEX draws the region without its fields, no error (lesson L142).
   G26 an item (hidden or not) with p_use_cache_before_default=>'NO' and no source, that a Before Header process fills: APEX empties it when it
       draws the page, so the submit sends nothing (lesson L114; APP 27 Nov 2026, APP 31 Dec 2026).
 """
@@ -485,6 +486,13 @@ def check_page_processes(text):
     for proc, b in bodies:
         if proc.endswith('create_worksheet_column') and "p_is_primary_key=>'Y'" in b and "p_available_clientside=>'N'" in b:
             out.append(('G29', f'create_worksheet_column {name_of(b)}'.strip(), "the primary key column cannot have p_available_clientside=>'N' (ORA-02290): leave the line out"))
+    # G30: a 26.1 region that has fields must say where they go
+    if re.search(r"p_version_yyyy_mm_dd=>'202[6-9]", text):
+        filled = set(re.findall(r'p_item_plug_id=>wwv_flow_imp\.id\((\d+)\)', ''.join(b for proc, b in bodies if proc.endswith('create_page_item'))))
+        for proc, b in bodies:
+            i = re.search(r'p_id=>wwv_flow_imp\.id\((\d+)\)', b)
+            if proc.endswith('create_page_plug') and i and i.group(1) in filled and 'p_plug_item_display_point' not in b:
+                out.append(('G30', f'create_page_plug {name_of(b)}'.strip(), "no p_plug_item_display_point: APEX 26.1 draws this region without its fields; write 'ABOVE' (or 'BELOW' the text)"))
     # G25: a file sent after submit needs Reload on Submit: Always
     pages = [b for proc, b in bodies if proc.endswith('create_page')]
     if pages and not re.search(r"p_reload_on_submit=>'A'", pages[0]):
