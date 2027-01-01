@@ -953,6 +953,11 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   answers.
 - **Fix:** first line: `exec dbms_session.modify_package_state(dbms_session.reinitialize)`. Silence with `-- lint-ok W43: why`.
 
+## W44: rights remembered from the user before
+
+- **Why:** APEX keeps the result of an authorization scheme in the connection, also when the script opens a new session for somebody else.
+- **Fix:** `apex_authorization.reset_cache` right after every `create_session`. Silence with `-- lint-ok W44: why`.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a

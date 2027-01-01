@@ -856,6 +856,9 @@ CS_ = "begin\n    apex_session.create_session(p_app_id => 1, p_page_id => 1, p_u
 CLEAN_ = "exec dbms_session.modify_package_state(dbms_session.reinitialize)\n"
 W42_CASES = [('W42', SET_ + 'create table t (id number);\n', True), ('W42', SET_ + 'create table t (id number);\n' + RESET_, False),
              ('W42', 'create table t (id number);\n', False), ('W42', '-- lint-ok W42: the last script of the run\n' + SET_, False), ('W42', '-- ' + SET_, False),
+             ('W44', CLEAN_ + CS_ + CS_.replace('end;', "  if apex_authorization.is_authorized('A') then null; end if;\nend;"), True),
+             ('W44', CLEAN_ + CS_ + CS_.replace('end;', "  apex_authorization.reset_cache;\n  if apex_authorization.is_authorized('A') then null; end if;\nend;"), False),
+             ('W44', CLEAN_ + CS_ + CS_, False),
              ('W43', CS_, True), ('W43', CLEAN_ + CS_, False), ('W43', CS_.replace('apex_session.create_session(', 'my_log.add('), False)]
 for rule, text_, want in W42_CASES:
     findings.clear()

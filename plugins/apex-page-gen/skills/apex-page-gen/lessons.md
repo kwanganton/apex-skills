@@ -808,6 +808,7 @@ Newest lessons are added at the end of their section.
 
 ### L128 One connection that stays open, a yes for every job
 - **Fix:** `scripts/_build/stay_connected/stay_connected.py <work folder>` (how to start it: its header). Collect the work in one job, say in chat what it does and how to undo it, wait for the yes, then put the file in `jobs\`. Read-only jobs need the yes too. No `exit` in a job. The user then types Y and Enter in the tab; Enter alone runs nothing.
+- **A failure must not close it** (user, the same day: "If it fails, don't disconnect from the session"). Our install files hold `whenever sqlerror exit`, which disconnects; without that line the steps after an error run on and the last one commits half a page. `make_job.py` in the same folder builds the job from the files: every step runs only when all before it worked, unfinished work is rolled back, and the job first proves its stop with an error on purpose. Compare the steps in the job with the files before it is queued, and queue it only when that check says yes.
 - **Trap:** Git Bash turns `/nolog` into a path: `export MSYS_NO_PATHCONV=1` when testing SQLcl from it.
 
 ### L129 A Delete that is switched off is not gone
@@ -818,6 +819,10 @@ Newest lessons are added at the end of their section.
 
 ### L131 The file type a browser sends is not a fact
 - **Fix:** store a type worked out from the ending (the check has compared it with the content); unknown = `application/octet-stream`. Count that every name sent is really an uploaded file: a name the check does not find is skipped, not refused (L107). Scanner check `upload-type-trusted`.
+
+### L132 A test that asks for two users gets the first one's rights
+- **Cause:** APEX remembers the result of an authorization scheme (evaluation point once per session). In one database connection that memory is still there after `apex_session.delete_session` and a new `create_session`. Visitors are not affected.
+- **Fix:** `apex_authorization.reset_cache` right after every `create_session`; ask for the user who must be allowed as well as for the one who must not; print what the role check, `is_authorized` and the component check each say. Lint W44.
 
 ## Template for a new lesson
 

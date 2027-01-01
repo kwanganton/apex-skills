@@ -107,6 +107,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W41 USER_ERRORS read in a script that sets CURRENT_SCHEMA: it shows the login's own errors, not that schema's
   W42 a script that sets CURRENT_SCHEMA and does not set it back: the next script in the connection works in that schema
   W43 APEX_SESSION.CREATE_SESSION in a script that does not reset the package state first (lesson L89): false refusals
+  W44 a script that opens APEX sessions for more than one user and never calls APEX_AUTHORIZATION.RESET_CACHE: the next user gets the last one's rights
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1512,6 +1513,17 @@ def lint_object_file(path, text):
             findings.append((str(path), line, 'W43',
                              "a page import earlier in this connection makes every right look refused: start the script with  exec "
                              "dbms_session.modify_package_state(dbms_session.reinitialize)"))
+    # W44 (1 Jan 2027, the same test script, seen live): APEX remembers the result of an authorization in the connection, also over a new
+    #     CREATE_SESSION. Read: rights are asked, sessions are opened more than once (two calls, or one inside a local procedure or loop).
+    made = list(re.finditer(r'(?i)\bapex_session\s*\.\s*create_session\b', no_comments))
+    if made and not re.search(r'(?i)\breset_cache\b', no_comments) and re.search(r'(?i)\bis_authorized\b|\bis_component_used\b|\bcheck_submit\b|\bhas_role\b', no_comments) \
+            and (len(made) > 1 or re.search(r'(?is)\b(?:procedure|for)\b[^;]*?\b(?:is|loop)\b', no_comments[:made[0].start()])) \
+            and not re.search(r'(?i)\bcreate\s+(?:or\s+replace\s+)?package\b', no_comments):
+        line = no_comments.count('\n', 0, made[0].start()) + 1
+        if not re.search(r'(?i)lint-ok\s+W44\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+            findings.append((str(path), line, 'W44',
+                             "APEX remembers rights in this connection: the next user gets the last one's answers. Call "
+                             "apex_authorization.reset_cache right after create_session"))
     # W41 (1 Jan 2027, a package script made to run as the administrator too): ALTER SESSION SET CURRENT_SCHEMA changes where
     #     objects are made, but USER_ERRORS / USER_OBJECTS keep showing the login's own. The check after the install then finds
     #     nothing, and a package that does not compile passes as installed.
