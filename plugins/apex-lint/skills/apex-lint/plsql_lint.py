@@ -107,6 +107,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W41 USER_ERRORS read in a script that sets CURRENT_SCHEMA: it shows the login's own errors, not that schema's
   W42 a script that sets CURRENT_SCHEMA and does not set it back: the next script in the connection works in that schema
   W43 APEX_SESSION.CREATE_SESSION in a script that does not reset the package state first (lesson L89): false refusals
+  W46 a script that drops objects because DBA_OBJECTS says INVALID, without compiling them first: INVALID can also mean "not used since a change"
   W45 a script that compares the live PACKAGE BODY in ALL_SOURCE before it replaces a package, but not the live PACKAGE (the header)
   W44 a script that opens APEX sessions for more than one user and never calls APEX_AUTHORIZATION.RESET_CACHE: the next user gets the last one's rights
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
@@ -1514,6 +1515,13 @@ def lint_object_file(path, text):
             findings.append((str(path), line, 'W43',
                              "a page import earlier in this connection makes every right look refused: start the script with  exec "
                              "dbms_session.modify_package_state(dbms_session.reinitialize)"))
+    # W46 (1 Jan 2027, a clean-up, found in review: 33 of 87 objects marked INVALID worked): read: a DROP built as text, the status INVALID
+    #     in the same script, and no ALTER ... COMPILE, UTL_RECOMP or DBMS_UTILITY.COMPILE_SCHEMA.
+    m = re.search(r"(?i)'\s*drop\s", no_comments)
+    if m and re.search(r"(?i)'INVALID'", no_comments) and not re.search(r'(?i)\bcompile\b|utl_recomp|compile_schema', no_comments):
+        line = no_comments.count('\n', 0, m.start()) + 1
+        if not re.search(r'(?i)lint-ok\s+W46\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+            findings.append((str(path), line, 'W46', 'INVALID can mean "not used since its table changed": compile the object first, and drop it only when it is still INVALID'))
     # W45 (1 Jan 2027, a guard against overwriting a newer live package, found in review): the script replaces header and body but checks
     #     only the body, so a change made live in the header alone is lost. Read: ALL_SOURCE with 'PACKAGE BODY' and never 'PACKAGE'.
     if (re.search(r'(?i)\b(?:all|user|dba)_source\b', no_comments) and re.search(r"(?i)'PACKAGE BODY'", no_comments) and not re.search(r"(?i)'PACKAGE'", no_comments)

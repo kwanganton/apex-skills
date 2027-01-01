@@ -963,6 +963,12 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 - **Why:** a change made live in the header only (a constant, a default) is overwritten without a word.
 - **Fix:** compare `type = 'PACKAGE'` and `type = 'PACKAGE BODY'`, and let the order of the lines count. Silence with `-- lint-ok W45: why`.
 
+## W46: dropped because it says INVALID
+
+- **Why:** Oracle marks an object INVALID when something it uses has changed, and compiles it again only at its next use. Without an error in
+  `DBA_ERRORS` it may be fine.
+- **Fix:** `alter ... compile` first (catch ORA-24344), then read the status; drop only what is still INVALID and used by nothing. Silence with `-- lint-ok W46: why`.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a
