@@ -849,6 +849,10 @@ Newest lessons are added at the end of their section.
 ### L139 "Switched off" that does not reach an open browser
 - **Fix:** the role check asks for an active account; switching off, a reset and the page-walking stop call `apex_authentication.remove_persistent_auth(p_username => ...)`. Never with an empty name: that signs out the whole workspace. It ends the user's own session too.
 
+### L140 The security check's answer is older than the upload is long
+- **Cause:** Cloudflare's answer is good for 5 minutes and was checked only once the files had arrived. Besides, the script gave up after 40 silent seconds and then sent all files, only to have the reason logged; and its last try drew the box inside a part of the page that had been moved out of sight.
+- **Fix:** confirm the answer by a small call before the upload and give a one-time pass (`TURNSTILE_API.PRECHECK`, `CHECK_CALLBACK`); never send files after a failed check; photos made smaller on the phone; a window with the progress. Whole standard: `features/public_forms.md`. Test with an upload of more than 5 minutes.
+
 ## Template for a new lesson
 
 ```
