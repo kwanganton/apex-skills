@@ -93,6 +93,8 @@ Rules (each is a lesson in lessons.md):
       EXPORT or DOWNLOAD) on a page without p_reload_on_submit=>'A': APEX stops with "Downloads are not supported if the page
       attribute Reload on Submit is set to Only for Success" (lesson L113; 31 Dec 2026, caught in review).
   G27 (precaution) a JavaScript dynamic action over 4,000 characters: none that long is known to work (1 Jan 2027).
+  G28 a page's own CSS sets the background of  body.t-PageBody  (the class named once): with a theme style that is light and dark, Oracle's dark
+      page colour is the stronger rule since APEX 26.1 and the page turns dark brown (lesson L126; six public forms, 1 Jan 2027).
   G26 an item (hidden or not) with p_use_cache_before_default=>'NO' and no source, that a Before Header process fills: APEX empties it when it
       draws the page, so the submit sends nothing (lesson L114; APP 27 Nov 2026, APP 31 Dec 2026).
 """
@@ -499,6 +501,10 @@ def check_page_processes(text):
             if size > 4000:
                 name = re.search(r"p_event_id=>(?:wwv_flow_imp\.id\()?(\d+)", b)
                 out.append(('G27', f"JavaScript action of event {name.group(1) if name else '?'}", f'about {size} characters: keep it under 4,000 (explanations in the generator) or put it in a file'))
+    # G28: the page colour set with a selector that is too weak since 26.1
+    for proc, b in bodies:
+        if proc.endswith('create_page') and re.search(r'(?<![\w.-])body\.t-PageBody\s*(?:,[^{}]*)?\{[^}]*\bbackground', b):
+            out.append(('G28', 'inline CSS', 'body.t-PageBody sets the background, but Oracle\'s dark page colour is stronger since APEX 26.1: write body.t-PageBody.t-PageBody'))
     return out
 
 

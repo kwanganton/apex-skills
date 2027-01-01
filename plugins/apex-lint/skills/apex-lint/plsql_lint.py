@@ -104,6 +104,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W38 LOCK TABLE ... WAIT n with a handler for ORA-30006 only: a table lock that times out raises ORA-00054
   W39 a pattern "[^0-9]*( and ...)?": the greedy class takes the start of the optional group, which then never matches
   W40 CREATE_JOB with BYHOUR and no start_date: the hour then follows the time zone of whoever installs it
+  W41 USER_ERRORS read in a script that sets CURRENT_SCHEMA: it shows the login's own errors, not that schema's
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1489,6 +1490,18 @@ def lint_object_file(path, text):
         findings.append((str(path), line, 'W40',
                          "BYHOUR without a start_date: the hour follows the time zone of the session that installs the job. Add "
                          "start_date => systimestamp at time zone '<zone>'"))
+    # W41 (1 Jan 2027, a package script made to run as the administrator too): ALTER SESSION SET CURRENT_SCHEMA changes where
+    #     objects are made, but USER_ERRORS / USER_OBJECTS keep showing the login's own. The check after the install then finds
+    #     nothing, and a package that does not compile passes as installed.
+    if re.search(r'(?i)\balter\s+session\s+set\s+current_schema\b', no_comments):
+        for m in re.finditer(r'(?i)\bfrom\s+user_(?:errors|objects)\b', no_comments):
+            line = no_comments.count('\n', 0, m.start()) + 1
+            if re.search(r'(?i)lint-ok\s+W41\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+                continue
+            findings.append((str(path), line, 'W41',
+                             "the script sets CURRENT_SCHEMA, but USER_ERRORS / USER_OBJECTS show the login's own objects: a package that "
+                             "does not compile passes. Read ALL_ERRORS / ALL_OBJECTS with owner = '<SCHEMA>'"))
+            break
     # W32 (28 Dec 2026, a trigger's install script, found in review): USER_ERRORS also lists compiler warnings (PLW-...)
     #     when the session has PLSQL_WARNINGS on. A script that counts its rows and raises then stops on valid code, and a
     #     trigger made DISABLED stays off. Read: SELECT COUNT(...) ... FROM USER_ERRORS up to its ';' without ATTRIBUTE,

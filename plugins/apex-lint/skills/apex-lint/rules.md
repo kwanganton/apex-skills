@@ -934,6 +934,12 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   comment becomes 03:30 local time when it is installed from a PC with another zone.
 - **Fix:** `start_date => systimestamp at time zone 'Etc/UTC'` (or the zone that is meant). Silence with `-- lint-ok W40: why`.
 
+## W41: USER_ERRORS in a script that sets the schema
+
+- **Why:** CURRENT_SCHEMA only changes where names are looked up and made. `USER_ERRORS` and `USER_OBJECTS` stay those of the login, so the
+  check finds nothing and a package that does not compile passes as installed.
+- **Fix:** `from all_errors where owner = '<SCHEMA>' and name = ... and attribute = 'ERROR'`: right for both logins. Silence with `-- lint-ok W41: why`.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a

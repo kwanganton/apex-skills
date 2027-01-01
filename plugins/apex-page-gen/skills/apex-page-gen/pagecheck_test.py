@@ -317,6 +317,8 @@ def main():
             ('G25 download before the header', page_() + proc_('BEFORE_HEADER', 'my_files.download(1);'), 0), ('G25 only named in a comment', page_() + proc_('AFTER_SUBMIT', '-- my_ui.export(1)\nnull;'), 0),
             ('G26 filled by select into', page_() + hid(no_) + proc_('BEFORE_HEADER', 'select max(a) into :P5_X from t;'), 1), ('G26 filled by :=', page_() + hid(no_) + proc_('BEFORE_HEADER', ':P5_X := 1;'), 1),
             ('G26 a select list too', page_() + hid(no_).replace('NATIVE_HIDDEN', 'NATIVE_SELECT_LIST') + proc_('BEFORE_HEADER', ':P5_X := 1;'), 1),
+            ('G28 weak page colour', page_("\n,p_inline_css=>'body.t-PageBody { background: #fff; }'"), 1), ('G28 strong page colour', page_("\n,p_inline_css=>'body.t-PageBody.t-PageBody { background: #fff; }'"), 0),
+            ('G28 no colour', page_("\n,p_inline_css=>'body.t-PageBody { margin: 0; } .x { background: #fff; }'"), 0), ('G28 a part of the page', page_("\n,p_inline_css=>'body.t-PageBody .t-Body { background: #fff; }'"), 0),
             ('G27 long script', page_() + "wwv_flow_imp_page.create_page_da_action(\n p_id=>1\n,p_event_id=>2\n,p_action=>'NATIVE_JAVASCRIPT_CODE'\n,p_attribute_01=>'" + 'x' * 4100 + "'\n);\n", 1),
             ('G27 short script', page_() + "wwv_flow_imp_page.create_page_da_action(\n p_id=>1\n,p_event_id=>2\n,p_action=>'NATIVE_JAVASCRIPT_CODE'\n,p_attribute_01=>'" + 'x' * 3900 + "'\n);\n", 0),
             ('G26 keeps its value', page_() + hid() + proc_('BEFORE_HEADER', ':P5_X := 1;'), 0), ('G26 only read', page_() + hid(no_) + proc_('BEFORE_HEADER', 'select max(a) into :P5_Y from t where b = :P5_X;'), 0),

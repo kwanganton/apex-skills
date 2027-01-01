@@ -798,6 +798,18 @@ Newest lessons are added at the end of their section.
 ### L125 A long script in a dynamic action (G27)
 - **Fix:** under 4,000 characters, short comments in the script and the explanation in the generator and the reference doc, or a static file. The generator asserts the length. Try the script in a headless browser with stand-ins for `apex` before it goes out.
 
+### L126 A page's own colour loses to Oracle's dark style (G28)
+- **Cause:** theme style "Redwood Light Dark" paints the body dark. Our inline rule was `body.t-PageBody { background: #fff }`. In 24.2 Oracle's rule was `.rw-mode-body--dark` (one class), in 26.1 it is `.rw-mode-body--dark:not(.t-Dialog-page,.t-PageTemplate--drawer)`, which counts as two.
+- **Fix:** name the class twice: `body.t-PageBody.t-PageBody { ... }`. G28 finds the weak form.
+
+### L127 After an APEX upgrade or a theme change: look at every app, old against new
+- **Fix:** `scripts/_build/apps_look.mjs` opens each app's first page in a private headless browser, counts text that is hard to read and saves a picture. Run it a second time with the old version number as last argument: Oracle's old theme files are put in place of the new ones, so the same page shows as before the upgrade. `apps_look_diff.py <old> <new>` lists the differences, biggest first (68 apps, about 2 minutes). Large photos may still be loading: look at a high share before calling it a fault. Then compare the class, variable, icon and `apex.*` names of Oracle's old and new files, and search the exports for those that are gone (26.1: no icon, 10 style names, no script function).
+- **Trap:** a headless browser with the PC user's profile fills in saved passwords: always a fresh profile and `Target.createBrowserContext`, and delete the profile afterwards.
+
+### L128 One connection that stays open, a yes for every job
+- **Fix:** `scripts/_build/stay_connected/stay_connected.py <work folder>` (how to start it: its header). Collect the work in one job, say in chat what it does and how to undo it, wait for the yes, then put the file in `jobs\`. Read-only jobs need the yes too. No `exit` in a job.
+- **Trap:** Git Bash turns `/nolog` into a path: `export MSYS_NO_PATHCONV=1` when testing SQLcl from it.
+
 ## Template for a new lesson
 
 ```

@@ -838,6 +838,18 @@ for text_, want in W40_CASES:
         failed += 1
         print('FAIL W40', want, text_[:200], [f[2] for f in findings])
 CASES += W40_CASES
+# W41 USER_ERRORS after ALTER SESSION SET CURRENT_SCHEMA (1 Jan 2027)
+W41_S = "%sdeclare\n  l_n number;\nbegin\n  select count(*) into l_n from %s where name = 'P' and attribute = 'ERROR';\n  if l_n > 0 then raise_application_error(-20001, 'x'); end if;\nend;\n/\n"
+SET_ = 'alter session set current_schema = APP;\n'
+W41_CASES = [(W41_S % (SET_, 'user_errors'), True), (W41_S % (SET_, 'user_objects'), True), (W41_S % ('', 'user_errors'), False),
+             (W41_S % (SET_, 'all_errors'), False), (W41_S % ('-- ' + SET_, 'user_errors'), False)]
+for text_, want in W41_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == 'W41' for f in findings) != want:
+        failed += 1
+        print('FAIL W41', want, text_[:200], [f[2] for f in findings])
+CASES += W41_CASES
 # E32 / E33 / E3 wider / W34 (28 Dec 2026, the offline kit, all found in review)
 J = ("create or replace package body p as\n    procedure x(p_in in json_object_t) is\n        l_o json_object_t := json_object_t();\n"
      "        l_c clob;\n        l_n number;\n    begin\n        %s\n    end x;\nend p;\n/\n")
