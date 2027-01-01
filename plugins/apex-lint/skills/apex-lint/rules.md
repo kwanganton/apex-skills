@@ -969,6 +969,11 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   `DBA_ERRORS` it may be fine.
 - **Fix:** `alter ... compile` first (catch ORA-24344), then read the status; drop only what is still INVALID and used by nothing. Silence with `-- lint-ok W46: why`.
 
+## W47: "no page calls it" from a login that sees no page
+
+- **Why:** the APEX views show only the workspaces the login may see. Without that right every count is 0, and the check passes.
+- **Fix:** first count the app in `APEX_APPLICATIONS`; go on only when it is there. Silence with `-- lint-ok W47: why`.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a

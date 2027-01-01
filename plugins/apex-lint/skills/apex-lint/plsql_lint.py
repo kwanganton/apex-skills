@@ -107,6 +107,7 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W41 USER_ERRORS read in a script that sets CURRENT_SCHEMA: it shows the login's own errors, not that schema's
   W42 a script that sets CURRENT_SCHEMA and does not set it back: the next script in the connection works in that schema
   W43 APEX_SESSION.CREATE_SESSION in a script that does not reset the package state first (lesson L89): false refusals
+  W47 a script that drops something when an APEX_APPLICATION_* view shows no use, without checking that the login sees the app (APEX_APPLICATIONS)
   W46 a script that drops objects because DBA_OBJECTS says INVALID, without compiling them first: INVALID can also mean "not used since a change"
   W45 a script that compares the live PACKAGE BODY in ALL_SOURCE before it replaces a package, but not the live PACKAGE (the header)
   W44 a script that opens APEX sessions for more than one user and never calls APEX_AUTHORIZATION.RESET_CACHE: the next user gets the last one's rights
@@ -1515,6 +1516,13 @@ def lint_object_file(path, text):
             findings.append((str(path), line, 'W43',
                              "a page import earlier in this connection makes every right look refused: start the script with  exec "
                              "dbms_session.modify_package_state(dbms_session.reinitialize)"))
+    # W47 (1 Jan 2027, a removal script, found in review): the APEX views are empty for a login that may not see the workspace, so "no page calls
+    #     it" can mean "I see no page". Read: a DROP built as text, an APEX_APPLICATION_<part> view, and APEX_APPLICATIONS nowhere.
+    m = re.search(r'(?i)\bapex_application_(?:page|lov|list|process|item|computation|build|auth)\w*', no_comments)
+    if m and re.search(r"(?i)'\s*drop\s", no_comments) and not re.search(r'(?i)\bapex_applications\b', no_comments):
+        line = no_comments.count('\n', 0, m.start()) + 1
+        if not re.search(r'(?i)lint-ok\s+W47\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+            findings.append((str(path), line, 'W47', 'the APEX views are empty for a login that may not see the app: first check that APEX_APPLICATIONS shows it, then trust a count of 0'))
     # W46 (1 Jan 2027, a clean-up, found in review: 33 of 87 objects marked INVALID worked): read: a DROP built as text, the status INVALID
     #     in the same script, and no ALTER ... COMPILE, UTL_RECOMP or DBMS_UTILITY.COMPILE_SCHEMA.
     m = re.search(r"(?i)'\s*drop\s", no_comments)
