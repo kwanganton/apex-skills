@@ -824,6 +824,14 @@ Newest lessons are added at the end of their section.
 - **Cause:** APEX remembers the result of an authorization scheme (evaluation point once per session). In one database connection that memory is still there after `apex_session.delete_session` and a new `create_session`. Visitors are not affected.
 - **Fix:** `apex_authorization.reset_cache` right after every `create_session`; ask for the user who must be allowed as well as for the one who must not; print what the role check, `is_authorized` and the component check each say. Lint W44.
 
+### L133 A button that a script adds to a public form is switched off for up to 25 seconds
+- **Cause:** `TURNSTILE_API.render` switches off every `button` in the form after `apexreadyend`, until the security check has its answer (25 seconds at most).
+- **Fix:** a link with `role="button"`, `tabindex="0"` and Enter / Space, as `button()` in `public_form/form_keep.js`. Test with every real button of the form switched off.
+
+### L134 "Kept for 3 hours" that starts again by itself
+- **Cause:** the time of saving was taken for the time of the last change; the age was tested only when reading.
+- **Fix:** write only when the answers differ from those last written; remove old ones on every opening of the page and every minute. The whole standard: `features/public_forms.md`.
+
 ## Template for a new lesson
 
 ```
