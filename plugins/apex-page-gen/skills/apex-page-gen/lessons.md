@@ -832,6 +832,12 @@ Newest lessons are added at the end of their section.
 - **Cause:** the time of saving was taken for the time of the last change; the age was tested only when reading.
 - **Fix:** write only when the answers differ from those last written; remove old ones on every opening of the page and every minute. The whole standard: `features/public_forms.md`.
 
+### L135 The timer of a submit that waits fires on the next one
+- **Fix:** one variable for the timer, `clearTimeout` when the submit is sent and before a new one starts; start the timer before anything that can fail (a spinner), so that a form can never stay held.
+
+### L136 "Success!" under a form that is not sent yet
+- **Fix:** a check that needs nothing from the person stays out of sight; when it does, it says that it does not send the form. Nothing but the thank-you page says success.
+
 ## Template for a new lesson
 
 ```
