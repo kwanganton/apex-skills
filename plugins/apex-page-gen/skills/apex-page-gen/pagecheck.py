@@ -92,7 +92,8 @@ Rules (each is a lesson in lessons.md):
   G25 an After Submit process that sends a file (apex_data_export.download, wpg_docload, apex_http.download, a call of a package's
       EXPORT or DOWNLOAD) on a page without p_reload_on_submit=>'A': APEX stops with "Downloads are not supported if the page
       attribute Reload on Submit is set to Only for Success" (lesson L113; 31 Dec 2026, caught in review).
-  G26 a hidden item with p_use_cache_before_default=>'NO' and no source, that a Before Header process fills: APEX empties it when it
+  G27 (precaution) a JavaScript dynamic action over 4,000 characters: none that long is known to work (1 Jan 2027).
+  G26 an item (hidden or not) with p_use_cache_before_default=>'NO' and no source, that a Before Header process fills: APEX empties it when it
       draws the page, so the submit sends nothing (lesson L114; APP 27 Nov 2026, APP 31 Dec 2026).
 """
 import re
@@ -483,13 +484,21 @@ def check_page_processes(text):
             if "p_process_point=>'AFTER_SUBMIT'" in b and re.search(r'(?i)\b(wpg_docload\.\w+|apex_http\.download|\w+\.export|\w+\.download)\s*\(', re.sub(r'--[^\n]*', '', b)):
                 name = re.search(r"p_process_name=>'([^']*)'", b)
                 out.append(('G25', f"process {name.group(1) if name else '?'}", "sends a file after submit, but the page has no p_reload_on_submit=>'A': APEX refuses the download"))
-    # G26: a hidden item that a Before Header process fills must keep its value when the page is drawn
+    # G26: an item that a Before Header process fills must keep its value when the page is drawn (every kind of item since 1 Jan 2027)
     filled = ' '.join(re.sub(r'--[^\n]*', '', b) for b in processes if "p_process_point=>'BEFORE_HEADER'" in b and "'NATIVE_PLSQL'" in b)
     for proc, b in bodies:
-        if proc.endswith('create_page_item') and "p_display_as=>'NATIVE_HIDDEN'" in b and "p_use_cache_before_default=>'NO'" in b and 'p_source=>' not in b:
+        if proc.endswith('create_page_item') and "p_use_cache_before_default=>'NO'" in b and 'p_source=>' not in b:
             name = re.search(r"p_name=>'(\w+)'", b).group(1)
             if re.search(rf'(?i):{name}\s*:=|\binto\b[^;]*?:{name}\b(?=[^;]*?\bfrom\b)', filled):
                 out.append(('G26', f'item {name}', "a Before Header process fills it, but p_use_cache_before_default=>'NO' empties it when the page is drawn: leave that parameter out"))
+    # G27 (precaution): a JavaScript action longer than any that is known to work; on page 0 it would stop every page
+    for proc, b in bodies:
+        if proc.endswith('create_page_da_action') and "'NATIVE_JAVASCRIPT_CODE'" in b:
+            code = re.search(r"(?:'js_code',|p_attribute_01=>)\s*(.*)", b, re.S)
+            size = sum(len(x.replace("''", "'")) + 1 for x in re.findall(r"'((?:[^']|'')*)'", code.group(1))) if code else 0
+            if size > 4000:
+                name = re.search(r"p_event_id=>(?:wwv_flow_imp\.id\()?(\d+)", b)
+                out.append(('G27', f"JavaScript action of event {name.group(1) if name else '?'}", f'about {size} characters: keep it under 4,000 (explanations in the generator) or put it in a file'))
     return out
 
 

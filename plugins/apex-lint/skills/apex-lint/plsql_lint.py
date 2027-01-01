@@ -1206,6 +1206,9 @@ def check_codescan_rules(clean, where, line_of, raw=None):
     for m in re.finditer(r'\bselect\s+count\s*\(\s*(?:\*|1)\s*\)\s+into\s+([a-z_][\w$#]*)\b', clean, re.I):
         if re.match(r'\s+from\s+(?:sys\.)?(?:user|all|dba|v\$|gv\$)_?', clean[m.end():], re.I):
             continue
+        # FROM DUAL WHERE EXISTS (...): one row at most, and EXISTS stops at the first (1 Jan 2027)
+        if re.match(r'\s+from\s+(?:sys\.)?dual\b', clean[m.end():], re.I):
+            continue
         # already stops at the first row (the fix this rule suggests): ROWNUM = 1 / <= 1 / < 2, or FETCH FIRST 1 ROW
         stmt = clean[m.end():].split(';', 1)[0]
         if re.search(r'\brownum\s*(?:=\s*1|<=\s*1|<\s*2)(?!\s*[\d.])|\bfetch\s+first\s+1\s+rows?\b', stmt, re.I):

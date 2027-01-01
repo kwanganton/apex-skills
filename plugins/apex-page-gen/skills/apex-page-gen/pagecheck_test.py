@@ -316,6 +316,9 @@ def main():
             ('G25 export after submit', page_() + proc_('AFTER_SUBMIT', 'my_ui.export(1);'), 1), ('G25 page always reloads', page_("\n,p_reload_on_submit=>'A'") + proc_('AFTER_SUBMIT', 'my_ui.export(1);'), 0),
             ('G25 download before the header', page_() + proc_('BEFORE_HEADER', 'my_files.download(1);'), 0), ('G25 only named in a comment', page_() + proc_('AFTER_SUBMIT', '-- my_ui.export(1)\nnull;'), 0),
             ('G26 filled by select into', page_() + hid(no_) + proc_('BEFORE_HEADER', 'select max(a) into :P5_X from t;'), 1), ('G26 filled by :=', page_() + hid(no_) + proc_('BEFORE_HEADER', ':P5_X := 1;'), 1),
+            ('G26 a select list too', page_() + hid(no_).replace('NATIVE_HIDDEN', 'NATIVE_SELECT_LIST') + proc_('BEFORE_HEADER', ':P5_X := 1;'), 1),
+            ('G27 long script', page_() + "wwv_flow_imp_page.create_page_da_action(\n p_id=>1\n,p_event_id=>2\n,p_action=>'NATIVE_JAVASCRIPT_CODE'\n,p_attribute_01=>'" + 'x' * 4100 + "'\n);\n", 1),
+            ('G27 short script', page_() + "wwv_flow_imp_page.create_page_da_action(\n p_id=>1\n,p_event_id=>2\n,p_action=>'NATIVE_JAVASCRIPT_CODE'\n,p_attribute_01=>'" + 'x' * 3900 + "'\n);\n", 0),
             ('G26 keeps its value', page_() + hid() + proc_('BEFORE_HEADER', ':P5_X := 1;'), 0), ('G26 only read', page_() + hid(no_) + proc_('BEFORE_HEADER', 'select max(a) into :P5_Y from t where b = :P5_X;'), 0),
         ]:
             got = len(pagecheck.check_page_processes(text_))

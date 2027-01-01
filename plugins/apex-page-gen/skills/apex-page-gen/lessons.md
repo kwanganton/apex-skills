@@ -785,6 +785,19 @@ Newest lessons are added at the end of their section.
 - **Cause:** `apex_page.get_url` called on a modal dialog page wraps the address of a normal page into an action for that dialog; after the close there is no dialog to act on.
 - **Fix:** `apex_page.get_url(..., p_plain_url => true)` for an address that leaves the dialog in an item. The page behind may also take `target` out of such a wrapper.
 
+### L123 A page changed from its live export on APEX 26.1
+- **Fix:** anchor on the component itself: new columns go right after the report's own last `create_report_columns`, never before "the next" component. `scripts/_build/live_page.py` starts from the live export,
+  changes only texts that are there exactly once, and writes the page and its revert with a safe import target.
+- **Also different in a 26.1 file:** `p_version_yyyy_mm_dd=>'2026.03.30'`, `p_release=>'26.1.6'`; `p_static_id` on regions, buttons, processes, validations and dynamic actions; the script of a JavaScript action
+  is `p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2('js_code', '...')).to_clob`, no longer `p_attribute_01`.
+
+### L124 A list query that was once stored as PL/SQL
+- **Cause:** APEX decides the language from the first word when the page is imported, and writes it into every later export.
+- **Fix:** take the comment away **and** the `p_lov_language=>'PLSQL'` line: a query list has no such line. Only removing the comment leaves a query that is run as PL/SQL.
+
+### L125 A long script in a dynamic action (G27)
+- **Fix:** under 4,000 characters, short comments in the script and the explanation in the generator and the reference doc, or a static file. The generator asserts the length. Try the script in a headless browser with stand-ins for `apex` before it goes out.
+
 ## Template for a new lesson
 
 ```

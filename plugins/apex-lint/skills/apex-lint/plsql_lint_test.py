@@ -584,6 +584,8 @@ GUIDE_CASES = [
     ('W20', 'select count(*) into l_n from t where a = 1 and rownum = 1; if l_n = 0 then raise e; end if;', False),
     ('W20', 'select count(*) into l_n from t where a = 1 fetch first 1 row only; if l_n > 0 then x := 1; end if;', False),
     ('W20', 'select count(*) into l_n from t where rownum = 10; if l_n > 0 then x := 1; end if;', True),
+    ('W20', 'select count(*) into l_n from dual where exists (select 1 from t where a = 1); if l_n = 0 then raise e; end if;', False),
+    ('W20', 'select count(*) into l_n from dual_list where a = 1; if l_n = 0 then raise e; end if;', True),
     # W21 SELECT * from a table (G-3145)
     ('W21', 'select * into l_row from t where id = 1;', False),
     ('W21', 'declare cursor c is select * from t; begin null; end;', True),
