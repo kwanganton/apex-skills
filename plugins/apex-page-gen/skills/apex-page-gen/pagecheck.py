@@ -95,6 +95,8 @@ Rules (each is a lesson in lessons.md):
   G27 (precaution) a JavaScript dynamic action over 4,000 characters: none that long is known to work (1 Jan 2027).
   G28 a page's own CSS sets the background of  body.t-PageBody  (the class named once): with a theme style that is light and dark, Oracle's dark
       page colour is the stronger rule since APEX 26.1 and the page turns dark brown (lesson L126; six public forms, 1 Jan 2027).
+  G29 the primary key column of an interactive report with p_available_clientside=>'N' in a 26.1 file: APEX needs its value in the browser and
+      refuses the import with ORA-02290 WWV_FLOW_WS_COL_AV_CLIENT_CK (lesson L137; APP app 174 page 9103, 1 Jan 2027).
   G26 an item (hidden or not) with p_use_cache_before_default=>'NO' and no source, that a Before Header process fills: APEX empties it when it
       draws the page, so the submit sends nothing (lesson L114; APP 27 Nov 2026, APP 31 Dec 2026).
 """
@@ -479,6 +481,10 @@ def check_page_processes(text):
     found = [(m.group(1), m.start()) for m in CALL.finditer(blanked)]
     bodies = [(proc, text[pos:(found[i + 1][1] if i + 1 < len(found) else len(text))]) for i, (proc, pos) in enumerate(found)]
     processes = [b for proc, b in bodies if proc.endswith('create_page_process')]
+    # G29: the key column of an interactive report is always available in the browser
+    for proc, b in bodies:
+        if proc.endswith('create_worksheet_column') and "p_is_primary_key=>'Y'" in b and "p_available_clientside=>'N'" in b:
+            out.append(('G29', f'create_worksheet_column {name_of(b)}'.strip(), "the primary key column cannot have p_available_clientside=>'N' (ORA-02290): leave the line out"))
     # G25: a file sent after submit needs Reload on Submit: Always
     pages = [b for proc, b in bodies if proc.endswith('create_page')]
     if pages and not re.search(r"p_reload_on_submit=>'A'", pages[0]):

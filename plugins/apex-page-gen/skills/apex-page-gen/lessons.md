@@ -838,6 +838,17 @@ Newest lessons are added at the end of their section.
 ### L136 "Success!" under a form that is not sent yet
 - **Fix:** a check that needs nothing from the person stays out of sight; when it does, it says that it does not send the form. Nothing but the thank-you page says success.
 
+### L137 The key column of a report refuses "not available in the browser" (G29)
+- **Cause:** 26.1 exports write `p_available_clientside=>'N'` on nearly every report column, so the converter put it on all. The primary key column (`p_is_primary_key=>'Y'`) never has it.
+- **Fix:** leave it out on the key column. When a 24.2 generator is turned into 26.1, compare every value with real 26.1 exports before
+  the install: values no export has, and parameters every export has, are the suspects. The parameter names alone (all accepted here) do not show it.
+
+### L138 The page every sign-in leads to needs a role that not everybody has
+- **Fix:** the home page opens for every signed-in user; its cards and menu entries carry the roles.
+
+### L139 "Switched off" that does not reach an open browser
+- **Fix:** the role check asks for an active account; switching off, a reset and the page-walking stop call `apex_authentication.remove_persistent_auth(p_username => ...)`. Never with an empty name: that signs out the whole workspace. It ends the user's own session too.
+
 ## Template for a new lesson
 
 ```
