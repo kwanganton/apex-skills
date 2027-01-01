@@ -854,11 +854,14 @@ CASES += W41_CASES
 RESET_ = "begin\n    execute immediate 'alter session set current_schema = ' || dbms_assert.enquote_name(user, false);\nend;\n/\n"
 CS_ = "begin\n    apex_session.create_session(p_app_id => 1, p_page_id => 1, p_username => 'X');\nend;\n/\n"
 CLEAN_ = "exec dbms_session.modify_package_state(dbms_session.reinitialize)\n"
+G45_ = ("declare\n  l_n number;\nbegin\n  select count(*) into l_n from all_source where owner = 'A' and name = 'P' and type in (%s);\n  if l_n <> 9 then raise_application_error(-20001, 'x'); end if;\nend;\n/\n"
+        "create or replace package p as\n  procedure x;\nend p;\n/\n")
 W42_CASES = [('W42', SET_ + 'create table t (id number);\n', True), ('W42', SET_ + 'create table t (id number);\n' + RESET_, False),
              ('W42', 'create table t (id number);\n', False), ('W42', '-- lint-ok W42: the last script of the run\n' + SET_, False), ('W42', '-- ' + SET_, False),
              ('W44', CLEAN_ + CS_ + CS_.replace('end;', "  if apex_authorization.is_authorized('A') then null; end if;\nend;"), True),
              ('W44', CLEAN_ + CS_ + CS_.replace('end;', "  apex_authorization.reset_cache;\n  if apex_authorization.is_authorized('A') then null; end if;\nend;"), False),
              ('W44', CLEAN_ + CS_ + CS_, False),
+             ('W45', G45_ % "'PACKAGE BODY'", True), ('W45', G45_ % "'PACKAGE BODY', 'PACKAGE'", False), ('W45', (G45_ % "'PACKAGE BODY'").replace('create or replace package p', 'create or replace package body p'), False),
              ('W43', CS_, True), ('W43', CLEAN_ + CS_, False), ('W43', CS_.replace('apex_session.create_session(', 'my_log.add('), False)]
 for rule, text_, want in W42_CASES:
     findings.clear()

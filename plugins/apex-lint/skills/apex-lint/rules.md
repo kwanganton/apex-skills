@@ -958,6 +958,11 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
 - **Why:** APEX keeps the result of an authorization scheme in the connection, also when the script opens a new session for somebody else.
 - **Fix:** `apex_authorization.reset_cache` right after every `create_session`. Silence with `-- lint-ok W44: why`.
 
+## W45: only half of the live package is compared
+
+- **Why:** a change made live in the header only (a constant, a default) is overwritten without a word.
+- **Fix:** compare `type = 'PACKAGE'` and `type = 'PACKAGE BODY'`, and let the order of the lines count. Silence with `-- lint-ok W45: why`.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a
