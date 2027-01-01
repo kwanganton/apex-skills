@@ -807,8 +807,17 @@ Newest lessons are added at the end of their section.
 - **Trap:** a headless browser with the PC user's profile fills in saved passwords: always a fresh profile and `Target.createBrowserContext`, and delete the profile afterwards.
 
 ### L128 One connection that stays open, a yes for every job
-- **Fix:** `scripts/_build/stay_connected/stay_connected.py <work folder>` (how to start it: its header). Collect the work in one job, say in chat what it does and how to undo it, wait for the yes, then put the file in `jobs\`. Read-only jobs need the yes too. No `exit` in a job.
+- **Fix:** `scripts/_build/stay_connected/stay_connected.py <work folder>` (how to start it: its header). Collect the work in one job, say in chat what it does and how to undo it, wait for the yes, then put the file in `jobs\`. Read-only jobs need the yes too. No `exit` in a job. The user then types Y and Enter in the tab; Enter alone runs nothing.
 - **Trap:** Git Bash turns `/nolog` into a path: `export MSYS_NO_PATHCONV=1` when testing SQLcl from it.
+
+### L129 A Delete that is switched off is not gone
+- **Fix:** when nobody deletes, take it out of the form region: Allowed Operations without Delete (`p_edit_operations=>'i:u'`). Scanner check `hidden-delete`.
+
+### L130 "Read-only when filled" is open when the page is opened without arguments
+- **Fix:** fill the owner (client, company, employee) from the signed-in user in a process Before Header, after the form's own initialization, and check it again in a validation with Always Execute. Stop the page when the user has no owner.
+
+### L131 The file type a browser sends is not a fact
+- **Fix:** store a type worked out from the ending (the check has compared it with the content); unknown = `application/octet-stream`. Count that every name sent is really an uploaded file: a name the check does not find is skipped, not refused (L107). Scanner check `upload-type-trusted`.
 
 ## Template for a new lesson
 

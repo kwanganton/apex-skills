@@ -105,6 +105,8 @@ What it checks (from the db skill's code-review checklist and the mistakes actua
   W39 a pattern "[^0-9]*( and ...)?": the greedy class takes the start of the optional group, which then never matches
   W40 CREATE_JOB with BYHOUR and no start_date: the hour then follows the time zone of whoever installs it
   W41 USER_ERRORS read in a script that sets CURRENT_SCHEMA: it shows the login's own errors, not that schema's
+  W42 a script that sets CURRENT_SCHEMA and does not set it back: the next script in the connection works in that schema
+  W43 APEX_SESSION.CREATE_SESSION in a script that does not reset the package state first (lesson L89): false refusals
   A W finding (W6 and up) that is meant is silenced by a comment "lint-ok W<n>: why" on or before the statement.
 Where:
   *.sql object files: the PL/SQL units (CREATE ... PACKAGE BODY / PROCEDURE / FUNCTION / TRIGGER, anonymous blocks)
@@ -1490,6 +1492,26 @@ def lint_object_file(path, text):
         findings.append((str(path), line, 'W40',
                          "BYHOUR without a start_date: the hour follows the time zone of the session that installs the job. Add "
                          "start_date => systimestamp at time zone '<zone>'"))
+    # W42 (1 Jan 2027, two object scripts in one administrator job, found in review): CURRENT_SCHEMA stays after the script; a later
+    #     script with unqualified names then makes its objects in the wrong schema, without an error. Set back = a second statement.
+    found = list(re.finditer(r'(?i)\balter\s+session\s+set\s+current_schema\b', text))
+    plain = [m for m in re.finditer(r'(?i)^\s*alter\s+session\s+set\s+current_schema\b', no_comments, re.M)]
+    if len(plain) == 1 and len(found) == 1:
+        line = no_comments.count('\n', 0, plain[0].end()) + 1
+        if not re.search(r'(?i)lint-ok\s+W42\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+            findings.append((str(path), line, 'W42',
+                             "CURRENT_SCHEMA is never set back: the next script in this connection works in that schema. End with  begin execute "
+                             "immediate 'alter session set current_schema = ' || dbms_assert.enquote_name(user, false); end;"))
+    # W43 (1 Jan 2027, a test script, found in review; L89 of apex-page-gen): a page import earlier in the connection leaves APEX open
+    #     without a session, and every right is then refused. Read: CREATE_SESSION with no reset of the package state before it.
+    m = re.search(r'(?i)\bapex_session\s*\.\s*create_session\b', no_comments)
+    if m and re.search(r'(?im)^\s*(?:declare|begin)\b', no_comments[:m.start()]) and not re.search(r'(?i)\bcreate\s+(?:or\s+replace\s+)?package\b', no_comments) \
+            and not re.search(r'(?i)modify_package_state|reset_package', no_comments[:m.start()]):
+        line = no_comments.count('\n', 0, m.start()) + 1
+        if not re.search(r'(?i)lint-ok\s+W43\b', '\n'.join(text.split('\n')[max(0, line - 4):line + 1])):
+            findings.append((str(path), line, 'W43',
+                             "a page import earlier in this connection makes every right look refused: start the script with  exec "
+                             "dbms_session.modify_package_state(dbms_session.reinitialize)"))
     # W41 (1 Jan 2027, a package script made to run as the administrator too): ALTER SESSION SET CURRENT_SCHEMA changes where
     #     objects are made, but USER_ERRORS / USER_OBJECTS keep showing the login's own. The check after the install then finds
     #     nothing, and a package that does not compile passes as installed.

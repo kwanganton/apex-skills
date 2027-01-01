@@ -940,6 +940,19 @@ that error through: `exception when others then if sqlcode != -24344 then raise;
   check finds nothing and a package that does not compile passes as installed.
 - **Fix:** `from all_errors where owner = '<SCHEMA>' and name = ... and attribute = 'ERROR'`: right for both logins. Silence with `-- lint-ok W41: why`.
 
+## W42: CURRENT_SCHEMA not set back
+
+- **Why:** `alter session set current_schema` stays until the connection ends. The next script with unqualified names makes or reads its objects in
+  that schema, without an error.
+- **Fix:** last lines of the script: `begin execute immediate 'alter session set current_schema = ' || dbms_assert.enquote_name(user, false); end;` and `/`.
+  Silence with `-- lint-ok W42: why`.
+
+## W43: an APEX session opened without a clean start
+
+- **Why:** a page import earlier in the same connection leaves APEX open without a session. Every right is then refused, and a test gives false
+  answers.
+- **Fix:** first line: `exec dbms_session.modify_package_state(dbms_session.reinitialize)`. Silence with `-- lint-ok W43: why`.
+
 ## Lessons for scripts that patch live code (reviews of 29 Dec 2026, no rule possible)
 
 - **"Already done" needs two proofs:** the new text is there AND the unit is VALID. A run cut short leaves the right text in a broken package, and a

@@ -850,6 +850,20 @@ for text_, want in W41_CASES:
         failed += 1
         print('FAIL W41', want, text_[:200], [f[2] for f in findings])
 CASES += W41_CASES
+# W42 CURRENT_SCHEMA not set back, W43 CREATE_SESSION without a clean start (1 Jan 2027)
+RESET_ = "begin\n    execute immediate 'alter session set current_schema = ' || dbms_assert.enquote_name(user, false);\nend;\n/\n"
+CS_ = "begin\n    apex_session.create_session(p_app_id => 1, p_page_id => 1, p_username => 'X');\nend;\n/\n"
+CLEAN_ = "exec dbms_session.modify_package_state(dbms_session.reinitialize)\n"
+W42_CASES = [('W42', SET_ + 'create table t (id number);\n', True), ('W42', SET_ + 'create table t (id number);\n' + RESET_, False),
+             ('W42', 'create table t (id number);\n', False), ('W42', '-- lint-ok W42: the last script of the run\n' + SET_, False), ('W42', '-- ' + SET_, False),
+             ('W43', CS_, True), ('W43', CLEAN_ + CS_, False), ('W43', CS_.replace('apex_session.create_session(', 'my_log.add('), False)]
+for rule, text_, want in W42_CASES:
+    findings.clear()
+    lint_object_file(pathlib.Path('test.sql'), text_)
+    if any(f[2] == rule for f in findings) != want:
+        failed += 1
+        print('FAIL', rule, want, text_[:200], [f[2] for f in findings])
+CASES += W42_CASES
 # E32 / E33 / E3 wider / W34 (28 Dec 2026, the offline kit, all found in review)
 J = ("create or replace package body p as\n    procedure x(p_in in json_object_t) is\n        l_o json_object_t := json_object_t();\n"
      "        l_c clob;\n        l_n number;\n    begin\n        %s\n    end x;\nend p;\n/\n")
