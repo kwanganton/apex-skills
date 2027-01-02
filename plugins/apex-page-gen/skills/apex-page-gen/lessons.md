@@ -864,6 +864,16 @@ Newest lessons are added at the end of their section.
 ### L143 The app-wide rule "Must Not Be Public User" blocks the public pages too
 - **Fix:** an app with public pages gets no app-wide rule (*No application authorization required*), and a role on every page (`authorization_scheme is null` on a page that needs a sign-in: none). Open every public page without a sign-in after changing that setting.
 
+### L144 A search that looks at the stored text while the list shows a cleaned one
+- **Fix:** the filter cleans both sides the way the column is shown (`regexp_replace(trim(x), ' +', ' ')`). Test: every name as shown must find its own row.
+
+### L145 A status 200 and the right title taken for "the page opens"
+- **Fix:** look for the page's own field or text, not for the status or the title, and open a dialog page through the link that people use.
+
+### L146 A phone page wider than the screen although every part fits
+- **Cause:** words hidden for screen readers (`position: absolute`) inside a part that scrolls sideways are not held by it unless it is `position: relative`; and Oracle's theme gives the body a least width of 20rem, which grows with the text size.
+- **Fix:** `position: relative` on the scrolling part; `html body.t-PageBody { min-width: 0; }` in the app's style sheet. Measure `scrollWidth` at 375 px, also with the root font at 130%.
+
 ## Template for a new lesson
 
 ```
