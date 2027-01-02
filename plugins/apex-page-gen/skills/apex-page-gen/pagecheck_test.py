@@ -187,6 +187,8 @@ CASES = [
     # G13: a branch back to the page without its per-request key item (APP 131, 16 Dec 2026)
     ('G13 branch back without the key item',
      HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.:::&success_msg=#SUCCESS_MSG#'\n);\n" + END, {'G13'}),
+    ('G13 not: a public form, which comes back empty on purpose',
+     HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n,p_page_is_public_y_n=>'Y'\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.:::&success_msg=#SUCCESS_MSG#'\n);\n" + END, set()),
     ('G13 not: the key passed in the URL',
      HEAD + "wwv_flow_imp_page.create_page(\n p_id=>5\n,p_name=>'Doc'\n,p_step_template=>1\n);\n" + "wwv_flow_imp_page.create_page_item(\n p_id=>wwv_flow_imp.id(51)\n,p_name=>'P5_ID'\n,p_is_primary_key=>true\n,p_is_persistent=>'N'\n);\n" + "wwv_flow_imp_page.create_page_branch(\n p_id=>wwv_flow_imp.id(52)\n,p_branch_name=>'Back'\n,p_branch_action=>'f?p=&APP_ID.:5:&SESSION.::&DEBUG.::P5_ID:&P5_ID.&success_msg=#SUCCESS_MSG#'\n);\n" + END, set()),
     ('G13 not: a branch to another page (a list)',

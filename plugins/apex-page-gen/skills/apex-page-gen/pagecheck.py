@@ -51,6 +51,7 @@ Rules (each is a lesson in lessons.md):
       item is kept per request only (p_is_primary_key true, p_is_persistent 'N'): the key is gone after the redirect,
       so Create / Save open a blank new form (APP app 213 pages 131 / 141 / 151 / 171, 16 Dec 2026: "i still go
       to a new page when i click create or save"). Pass the key: f?p=&APP_ID.:131:&SESSION.::&DEBUG.::P131_ID:&P131_ID.
+      Not flagged on a public page (a form without sign-in comes back empty on purpose, 2 Jan 2027).
       Not flagged when the page sets the key itself (":P180_ID := ..." or apex_util.set_session_state('P106_ID', ...)
       in a process: a one-record page such as the user's own profile).
   G14 a template component in a classic report column (create_report_columns with p_attributes, or a TMPL_ value in
@@ -343,6 +344,9 @@ def check_file(path, text):
         for pr, _, b in previous:
             m = re.search(r"p_branch_action=>'f\?p=([^']*)'", b) if pr.endswith('create_page_branch') else None
             if not (m and this_page and lost_keys):
+                continue
+            # a public form (no sign-in) comes back empty on purpose: a visitor must not be sent to the record just saved
+            if "p_page_is_public_y_n=>'Y'" in page_call:
                 continue
             # not lost when the page sets the key itself on load (e.g. :P180_ID := bz_tenant.company_id)
             # (or apex_util.set_session_state(''P106_ID'', :USER_ID): APP app 199 page 106, the user's own profile)

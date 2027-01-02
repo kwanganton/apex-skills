@@ -271,6 +271,7 @@ Newest lessons are added at the end of their section.
   item needs). The generator's `branch()` helper takes `key_item`. User rule (CLAUDE.md): Create / Save on a normal form page
   always come back to the same record. pagecheck G13 flags a branch to its own page without an item when the page's
   key item is per request only and the page does not set it itself.
+- **Public forms are left out** (2 Jan 2027): a form without sign-in comes back empty on purpose, as a visitor must not be sent to the record just saved.
 
 ### L28 A canvas cannot read a picture from S3's address (photo editing in the browser)
 - **Cause:** a browser lets a page read a picture's pixels only from its own site or one that allows it (CORS).
@@ -925,6 +926,10 @@ Newest lessons are added at the end of their section.
 
 ### L160 A sheet over the page (position: fixed) inside the side column
 - **Fix:** hide the bars while it is open, and test with `elementFromPoint` on the button that nothing lies over it.
+
+### L161 A key item without item protection, in an app where any other page is unrestricted
+- **Cause:** "Arguments Must Have Checksum" guards the page that the address names, not the items: an item of another page can be set through any page that is unrestricted.
+- **Fix:** a key item that decides whose record is open always gets its own protection (`p_protection_level` 'B' when links in e-mails set it, 'S' otherwise), and every page of the app gets page protection, template pages such as sign-in too. Look at the whole export, not only at the pages that change.
 
 ## Template for a new lesson
 
