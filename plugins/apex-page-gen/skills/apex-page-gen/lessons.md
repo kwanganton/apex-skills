@@ -899,6 +899,15 @@ Newest lessons are added at the end of their section.
 - **Fix:** search every style file of the app for a class before using its name; scope page rules under the page's own root class.
 - **Phone check without a phone:** in a signed-in tab, copy the page into an `iframe` of 390 pixels with `srcdoc` (scripts left out): media queries answer to the frame, and pages that forbid framing still work.
 
+### L152 apexbeforerefresh / apexafterrefresh expected from a Cards region
+- **Fix:** call your own function where the page's script refreshes, and on the `change` event of the items whose dynamic action refreshes. Before relying on an event, listen for it on the live page.
+
+### L153 A region shown "only when it has rows" with a condition wider than its query
+- **Fix:** the EXISTS condition reads the same view with the same filters as the query.
+
+### L154 The title of a Cards region does not show
+- **Fix:** show it by the region's id (`#my-region .t-CardsRegion-title`: position, clip, size, overflow); a class alone lost against the theme's rule.
+
 ## Template for a new lesson
 
 ```
