@@ -882,6 +882,12 @@ Newest lessons are added at the end of their section.
 - **Trap (the review before commit found these):** a check that crashes, a lost connection or an answer left from the file before must never read as "good": every answer starts as NO, a `new_value` variable is set to UNKNOWN before its query, and a page is looked at only after the file has saved its work.
 - **Tests:** `page_guard_test.py` after every change to the runner; `--db` runs whole jobs in SQLcl with emptied install steps, `--db <case>` only some.
 
+### L148 A public form whose needed fields only the server checks: the refusal comes after the upload and leads nowhere
+- **Cause:** the fields had the red star but Value Required was off (they are needed for some types only), so `apex.page.validate` found nothing. The message stood at the top of the screen while the cursor went back to Submit, 3,700 pixels below the empty field (the closing upload window gave it back). Nothing said that the documents were kept.
+- **Fix:** before the security check and the upload, look at every field that is shown, has the star (`.is-required`) and is empty; mark each, name them in one message, bring the first into view with the cursor in it. After a refusal by the server: its message, "your answers and documents are still here", and the same jump, after the window has closed.
+- **Test:** for every type on the form, press Submit on an empty form and compare the marked fields with the page's own validations: one too many would stop people the server accepts.
+- **Also:** a look-up with a limit per address is not repeated for the same question (putting a draft back asked three times).
+
 ## Template for a new lesson
 
 ```
