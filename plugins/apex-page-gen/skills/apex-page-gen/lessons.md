@@ -931,6 +931,10 @@ Newest lessons are added at the end of their section.
 - **Cause:** "Arguments Must Have Checksum" guards the page that the address names, not the items: an item of another page can be set through any page that is unrestricted.
 - **Fix:** a key item that decides whose record is open always gets its own protection (`p_protection_level` 'B' when links in e-mails set it, 'S' otherwise), and every page of the app gets page protection, template pages such as sign-in too. Look at the whole export, not only at the pages that change.
 
+### L162 A chosen photo that the phone takes away again before Submit
+- **Cause:** the browser only points to the file. Changed, deleted or no longer allowed (cloud photos, the app was in the background), the upload fails before it starts, with status 0, and no server log shows it. Tests with files that stay on the disk never find it.
+- **Fix:** on Android take a full-size copy when the file is chosen (`file.arrayBuffer()`, then a new `File`), use it only when it can be read back, and keep the original otherwise; test-read every file just before sending; name the document that cannot be read and ask for that one only.
+
 ## Template for a new lesson
 
 ```
