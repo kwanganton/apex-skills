@@ -888,6 +888,17 @@ Newest lessons are added at the end of their section.
 - **Test:** for every type on the form, press Submit on an empty form and compare the marked fields with the page's own validations: one too many would stop people the server accepts.
 - **Also:** a look-up with a limit per address is not repeated for the same question (putting a draft back asked three times).
 
+### L149 A double click that became a single click: the second click undoes the first
+- **Cause:** a row played on double click; changed to one click with "the one playing: pause it", the second click of people's old double click paused it again.
+- **Fix:** first line of the click handler: `if (e.detail > 1) { return; }` (a click by keyboard has detail 0 and still works).
+
+### L150 A style rule on a class name of the Cards region that is not there
+- **Fix:** use `.a-CardView-items:has(.our-class)`; try every new rule on the live page (a style element added in the browser) and read the computed value before building the file.
+
+### L151 One class name for two things in two style files of an app
+- **Fix:** search every style file of the app for a class before using its name; scope page rules under the page's own root class.
+- **Phone check without a phone:** in a signed-in tab, copy the page into an `iframe` of 390 pixels with `srcdoc` (scripts left out): media queries answer to the frame, and pages that forbid framing still work.
+
 ## Template for a new lesson
 
 ```
