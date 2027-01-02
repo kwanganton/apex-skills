@@ -917,6 +917,15 @@ Newest lessons are added at the end of their section.
 ### L157 The sign-in function replaced in the same script as the package it calls
 - **Fix:** look for compile errors (DBA_ERRORS / USER_ERRORS) after the packages and before the sign-in function is touched.
 
+### L158 `:ITEM is null or id in (select ... from table(pkg.fn(:ITEM)))` in a region query
+- **Fix:** only `id in (select ... from table(pkg.fn(:ITEM)))`, and let the function give all ids for an empty item.
+
+### L159 A signed link, or any function, in the select list of a long list
+- **Fix:** the cards carry a key, and one Ajax call gets the links of those on the screen.
+
+### L160 A sheet over the page (position: fixed) inside the side column
+- **Fix:** hide the bars while it is open, and test with `elementFromPoint` on the button that nothing lies over it.
+
 ## Template for a new lesson
 
 ```
