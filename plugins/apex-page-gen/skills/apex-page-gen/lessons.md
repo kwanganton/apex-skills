@@ -874,6 +874,14 @@ Newest lessons are added at the end of their section.
 - **Cause:** words hidden for screen readers (`position: absolute`) inside a part that scrolls sideways are not held by it unless it is `position: relative`; and Oracle's theme gives the body a least width of 20rem, which grows with the text size.
 - **Fix:** `position: relative` on the scrolling part; `html body.t-PageBody { min-width: 0; }` in the app's style sheet. Measure `scrollWidth` at 375 px, also with the root font at 130%.
 
+### L147 A page installed over somebody's change in App Builder, and nobody looking after the install
+- **Fix:** `make_job.py` (L128) puts three checks around every page file, in `page_guard.py` next to it. Before: the page is exported again and must be word for word the page our file was made from. After: every component with its id must be there and nothing else, and the page is opened inside the database; if not, the page exported a moment before is put back and compared. Record: a line in `<SCHEMA>/installed.tsv`, and the page as APEX now holds it in `pages/_generator/live/`, ready as the source of the next change. Commit both after the job.
+- **What to compare with:** the `_revert.sql` of `live_page.py`, or the copy kept after our last install. A file we wrote is never word for word what APEX exports (45 of 45 pages), so without such a copy the job stops and asks (`--no-base N`, only after looking at the live page and with the user's yes).
+- **Limits:** a page that refuses the test user is reported NOT SEEN, never as good: open it yourself. Database scripts earlier in the same job stay in when a page is put back. Files installed in SQL Developer are not in the record.
+- **Opening the page:** the made-up test user is sent to the sign-in page by most of our apps, so the first real installs (1 Jan 2027, two pages) both said NOT SEEN. `--open-as <account>` shows the page as that person sees it, without a password; the visit stands in the activity log under that name, so ask the user which account.
+- **Trap (the review before commit found these):** a check that crashes, a lost connection or an answer left from the file before must never read as "good": every answer starts as NO, a `new_value` variable is set to UNKNOWN before its query, and a page is looked at only after the file has saved its work.
+- **Tests:** `page_guard_test.py` after every change to the runner; `--db` runs whole jobs in SQLcl with emptied install steps, `--db <case>` only some.
+
 ## Template for a new lesson
 
 ```
