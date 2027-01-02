@@ -30,6 +30,8 @@ select nvl2(phone, 'Y', 'N') into l_has from pc_customer where id = p_id;
 
 **Fix.** CASE, or a small public helper function (e.g. `my_pkg.nn`).
 
+`STANDARD_HASH` is the same (2 Jan 2027, a test script, PLS-00201): `select standard_hash(l_x, 'SHA256') into l_h from dual;`, or `dbms_crypto.hash` in PL/SQL.
+
 ## E2: END label does not match
 
 **Why it fails.** `END name;` must name the unit (procedure, function, package, trigger) or a `<<label>>` it closes:

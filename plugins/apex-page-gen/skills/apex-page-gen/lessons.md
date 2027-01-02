@@ -908,6 +908,15 @@ Newest lessons are added at the end of their section.
 ### L154 The title of a Cards region does not show
 - **Fix:** show it by the region's id (`#my-region .t-CardsRegion-title`: position, clip, size, overflow); a class alone lost against the theme's rule.
 
+### L155 A file from outside (an e-book, an HTML or SVG upload) shown in a frame of our own site
+- **Fix:** never trust the type the file gives itself, clean everything and give it one of two known types; take out those elements too; as a second wall put a Content-Security-Policy `meta` first in the head (`default-src 'none'`, pictures and styles from `blob:` and `data:` only). Test with a file that does run without the cleaner.
+
+### L156 A log of failed sign-ins that keeps the typed name
+- **Fix:** keep the name only when an account has it, else a salted fingerprint (which can still be counted for the lock).
+
+### L157 The sign-in function replaced in the same script as the package it calls
+- **Fix:** look for compile errors (DBA_ERRORS / USER_ERRORS) after the packages and before the sign-in function is touched.
+
 ## Template for a new lesson
 
 ```

@@ -3,7 +3,7 @@ plsql_lint.py: a static check of PL/SQL before handing scripts over (2 Dec 2026,
 an install twice; the read-only login cannot compile, and APEX page code only compiles when the page runs).
 
 What it checks (from the db skill's code-review checklist and the mistakes actually made):
-  E1  SQL-only functions (NVL2, DECODE) in PL/SQL outside a SQL statement (PLS-00201 / PLS-00204 at compile or run time)
+  E1  SQL-only functions (NVL2, DECODE, STANDARD_HASH) in PL/SQL outside a SQL statement (PLS-00201 / PLS-00204 at compile or run time)
   E2  END <name>; where <name> is not a procedure, function, package, trigger or label declared in the same unit
   E3  a package-private function (in the body, not in the spec of the same file) called inside a SQL statement of the
       body (PLS-00231; added 3 Dec 2026: the rule "a package-private function cannot be called inside SQL")
@@ -125,7 +125,7 @@ import pathlib
 import re
 import sys
 
-SQL_ONLY = re.compile(r'\b(NVL2|DECODE)\s*\(', re.I)
+SQL_ONLY = re.compile(r'\b(NVL2|DECODE|STANDARD_HASH)\s*\(', re.I)
 KEYWORDS_END = {'if', 'loop', 'case', 'begin', 'end'}
 findings = []
 

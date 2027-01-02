@@ -77,7 +77,7 @@ python -I <this skill's folder>/plsql_lint.py <files or folders>
 | Rule | The mistake | Fails with |
 |---|---|---|
 | E0 | an install script calls a file that does not exist | SP2-0310 |
-| E1 | `NVL2` / `DECODE` in PL/SQL outside a SQL statement | PLS-00201 / PLS-00204 |
+| E1 | `NVL2` / `DECODE` / `STANDARD_HASH` in PL/SQL outside a SQL statement | PLS-00201 / PLS-00204 |
 | E2 | `END name;` where the name is not the unit's or a label's | PLS-00113 |
 | E3 | a package-private function called inside a SQL statement of the body | PLS-00231 |
 | E4 | text in double quotes in PL/SQL (`"Today's visits"`) | PLS-00201 (a name, not text) |

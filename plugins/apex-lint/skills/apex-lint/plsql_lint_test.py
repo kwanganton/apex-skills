@@ -946,6 +946,9 @@ for rule, text_, want in E34_CASES:
 CASES += E34_CASES
 # E35 (29 Dec 2026, a Save process that had never worked, found by APEX's own code checker)
 E35_CASES = [
+    # STANDARD_HASH belongs to E1 (2 Jan 2027, a test script)
+    ('E1', B % "l_h := rawtohex(standard_hash(l_t, 'SHA256'));", True),
+    ('E1', B % "select rawtohex(standard_hash(l_t, 'SHA256')) into l_h from dual;", False),
     ('E35', B % "insert into t (a) values (case when :P1_FREE = 'Y' then 0 else nvl(:P1_AMOUNT, 0) end);", True),
     ('E35', B % "update t set a = case when :P1_FREE = 'Y' then :P1_AMOUNT else 0 end where id = :P1_ID;", True),
     ('E35', B % "insert into t (a) values (case when :P1_FREE = 'Y' then 0 else to_number(:P1_AMOUNT) end);", False),

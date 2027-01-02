@@ -40,7 +40,7 @@ Exit code 1 when there is an E finding, so it works as a git pre-commit hook.
 | Rule | The mistake | Fails with |
 |---|---|---|
 | E0 | an install script calls a file that does not exist | SP2-0310 |
-| E1 | `NVL2` / `DECODE` in PL/SQL outside a SQL statement | PLS-00201 / PLS-00204 |
+| E1 | `NVL2` / `DECODE` / `STANDARD_HASH` in PL/SQL outside a SQL statement | PLS-00201 / PLS-00204 |
 | E2 | `END name;` where the name is not the unit's or a label's | PLS-00113 |
 | E3 | a package-private function called inside SQL in the body | PLS-00231 |
 | E4 | text in double quotes in PL/SQL | PLS-00201 |
